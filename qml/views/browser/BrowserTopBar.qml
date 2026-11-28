@@ -125,51 +125,67 @@ Rectangle {
         Repeater {
             model: topBar.view.providersManifest
 
-            delegate: Rectangle {
+            delegate: Row {
                 readonly property var pData: modelData || ({})
                 readonly property bool isCurrent: topBar.view.activeProvider === pData.id
                 readonly property string accent: pData.accentColor || "#38BDF8"
-
+                readonly property bool showDirectDivider: {
+                    if (!pData.isDirectPlatform || index <= 0) return false
+                    var prev = topBar.view.providersManifest[index - 1]
+                    return prev && !prev.isDirectPlatform
+                }
                 visible: !topBar.view.isLocalMode
-                height: 34
-                width: Math.min(topBarFlow.width, provPillRow.implicitWidth + 20)
-                radius: 7
-                color: isCurrent ? "#182235" : (provMouse.containsMouse ? "#141A28" : "#0B0E16")
-                border.color: isCurrent ? accent : "#1E293B"
-                border.width: isCurrent ? 1.5 : 1
+                spacing: 8
 
-                Springy { hover: provMouse.containsMouse; pressed: provMouse.pressed }
-                Behavior on color { ColorAnimation { duration: 150 } }
-                Behavior on border.color { ColorAnimation { duration: 150 } }
-
-                Row {
-                    id: provPillRow
-                    anchors.centerIn: parent
-                    spacing: 6
-                    Text {
-                        text: pData.icon || "🌐"
-                        font.pixelSize: 12
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    Text {
-                        text: pData.name || pData.id || ""
-                        font.family: "Segoe UI, sans-serif"
-                        font.pixelSize: 12
-                        font.weight: isCurrent ? Font.Bold : Font.Medium
-                        color: isCurrent ? "#F8FAFC" : "#94A3B8"
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
+                Rectangle {
+                    visible: showDirectDivider
+                    width: 1
+                    height: 22
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: "#334155"
                 }
 
-                MouseArea {
-                    id: provMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    ToolTip.visible: containsMouse
-                    ToolTip.delay: 300
-                    ToolTip.text: "Switch provider to " + (pData.domain || pData.name || "")
-                    onClicked: if (topBar.view.bBridge) topBar.view.bBridge.setActiveProvider(pData.id)
+                Rectangle {
+                    height: 34
+                    width: Math.min(topBarFlow.width, provPillRow.implicitWidth + 20)
+                    radius: 7
+                    color: isCurrent ? "#182235" : (provMouse.containsMouse ? "#141A28" : "#0B0E16")
+                    border.color: isCurrent ? accent : "#1E293B"
+                    border.width: isCurrent ? 1.5 : 1
+
+                    Springy { hover: provMouse.containsMouse; pressed: provMouse.pressed }
+                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Behavior on border.color { ColorAnimation { duration: 150 } }
+
+                    Row {
+                        id: provPillRow
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Text {
+                            text: pData.icon || "🌐"
+                            font.pixelSize: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            text: pData.name || pData.id || ""
+                            font.family: "Segoe UI, sans-serif"
+                            font.pixelSize: 12
+                            font.weight: isCurrent ? Font.Bold : Font.Medium
+                            color: isCurrent ? "#F8FAFC" : "#94A3B8"
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    MouseArea {
+                        id: provMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        ToolTip.visible: containsMouse
+                        ToolTip.delay: 300
+                        ToolTip.text: (pData.isDirectPlatform ? "Direct account platform: " : "Switch provider to ") + (pData.domain || pData.name || "")
+                        onClicked: if (topBar.view.bBridge) topBar.view.bBridge.setActiveProvider(pData.id)
+                    }
                 }
             }
         }

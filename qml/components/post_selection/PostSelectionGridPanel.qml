@@ -77,18 +77,21 @@ Rectangle {
         delegate: Item {
             width: postsGrid.cellWidth
             height: postsGrid.cellHeight
+            readonly property bool isLockedPost: !!model.is_locked
 
             Rectangle {
                 id: postCard
                 anchors.fill: parent
                 anchors.margins: 6
                 radius: 8
-                color: model.selected ? "#141E2F" : "#10141D"
-                border.color: model.selected ? "#38BDF8" : (cardMouse.containsMouse ? "#334155" : "#1C2433")
-                border.width: model.selected ? 1.5 : 1
+                opacity: isLockedPost ? 0.48 : 1.0
+                color: isLockedPost ? "#0D111A" : (model.selected ? "#141E2F" : "#10141D")
+                border.color: isLockedPost ? (cardMouse.containsMouse ? "#475569" : "#1E293B") : (model.selected ? "#38BDF8" : (cardMouse.containsMouse ? "#334155" : "#1C2433"))
+                border.width: (!isLockedPost && model.selected) ? 1.5 : 1
 
-                scale: cardMouse.pressed ? 0.96 : (cardMouse.containsMouse ? 1.02 : 1.0)
+                scale: isLockedPost ? 1.0 : (cardMouse.pressed ? 0.96 : (cardMouse.containsMouse ? 1.02 : 1.0))
                 transformOrigin: Item.Center
+                Behavior on opacity { NumberAnimation { duration: 140 } }
                 Behavior on scale { SpringAnimation { spring: 3.5; damping: 0.35; mass: 1.0 } }
                 Behavior on color { ColorAnimation { duration: 140 } }
                 Behavior on border.color { ColorAnimation { duration: 140 } }
@@ -99,8 +102,12 @@ Rectangle {
                     objectName: "postCardMouse"
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
+                    cursorShape: isLockedPost ? Qt.ArrowCursor : Qt.PointingHandCursor
+                    ToolTip.visible: isLockedPost && containsMouse && String(model.access_tooltip || "").length > 0
+                    ToolTip.delay: 200
+                    ToolTip.text: String(model.access_tooltip || model.access_label || "Locked post")
                     onClicked: function(mouse) {
+                        if (isLockedPost) return
                         if (mouse.modifiers & Qt.ShiftModifier) {
                             gridPanel.modal.toggleItem(index, true)
                             return
@@ -260,9 +267,38 @@ Rectangle {
                             }
                         }
 
-                        // Selection checkbox badge (top-right) with Newtonian bounce
+                        // Monochrome Locked Tier Pill (bottom-left of thumbnail for locked direct-platform posts)
+                        Rectangle {
+                            objectName: "postSelectionLockedBadge"
+                            visible: isLockedPost
+                            anchors.bottom: parent.bottom
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.margins: 6
+                            height: 20
+                            radius: 4
+                            z: 3
+                            color: "#E60B0E14"
+                            border.color: "#475569"
+                            border.width: 1
+
+                            Text {
+                                anchors.centerIn: parent
+                                width: parent.width - 10
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                text: "🔒 " + String(model.access_label || "Locked")
+                                font.family: "Segoe UI, sans-serif"
+                                font.pixelSize: 9
+                                font.weight: Font.Medium
+                                color: "#CBD5E1"
+                            }
+                        }
+
+                        // Selection checkbox badge (top-right) with Newtonian bounce — hidden for locked posts
                         Rectangle {
                             id: checkBadge
+                            visible: !isLockedPost
                             anchors.top: parent.top
                             anchors.right: parent.right
                             anchors.margins: 6

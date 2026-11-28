@@ -33,6 +33,11 @@ class BrowserAuthFavoritesMixin(BrowserSignalsMixin):
         prov = browser_registry.get_provider(pid)
         if prov and hasattr(prov, "invalidate_favorite_cache"):
             prov.invalidate_favorite_cache()
+        try:
+            from bridge.thumbnail_provider import clear_remote_thumb_negative_cache
+            clear_remote_thumb_negative_cache()
+        except Exception:
+            pass
         self.activeProviderAuthChanged.emit()
         if self._browser_mode == "online" and pid == self._active_provider:
             if auth_manager.is_logged_in(pid):
@@ -333,6 +338,22 @@ class BrowserAuthFavoritesMixin(BrowserSignalsMixin):
             self._callOnGui.emit(lambda: self._finish_provider_login(pid, False, err_s))
 
     @Slot(str)
+    def openProviderWebLogin(self, provider_id: str = "") -> None:
+        """Opens the native lazy-loaded in-app login window for direct platforms."""
+        pid = (provider_id or self._active_provider or "").strip().lower()
+        if not pid:
+            return
+        from services.web_login_dialog import open_provider_web_login
+
+        self._is_logging_in_provider = True
+        self.activeProviderAuthChanged.emit()
+
+        def _done(done_pid: str, ok: bool, msg: str):
+            self._finish_provider_login(done_pid, bool(ok), str(msg or ""))
+
+        open_provider_web_login(pid, on_finished=_done)
+
+    @Slot(str)
     @Slot(str, str)
     def importProviderCookies(self, provider_id: str, browser_id: str = "") -> None:
         """Imports browser session cookies for the given provider and validates the session."""
@@ -346,8 +367,9 @@ class BrowserAuthFavoritesMixin(BrowserSignalsMixin):
             from services.cookie_importer import browser_cookie_importer
 
             try:
-                res = browser_cookie_importer.import_auto_detect(
-                    preferred_browser=(browser_id or "").strip() or None
+                res = browser_cookie_importer.import_for_provider(
+                    pid,
+                    preferred_browser=(browser_id or "").strip() or None,
                 )
                 cookie_str = str(res.get("cookie_string") or "").strip()
                 if not cookie_str:

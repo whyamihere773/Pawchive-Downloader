@@ -115,6 +115,33 @@ Rectangle {
             }
         }
 
+        // Monochrome Lock Notice (Direct platforms: explains why a post cannot be downloaded without adding competing colors)
+        Rectangle {
+            visible: !postDetailDrawer.view.isLocalMode && !!postDetailDrawer.view.selectedPost.is_locked
+            Layout.fillWidth: true
+            implicitHeight: drawerLockRow.implicitHeight + 14
+            radius: 7
+            color: "#0D111A"
+            border.color: "#475569"
+            border.width: 1
+
+            RowLayout {
+                id: drawerLockRow
+                anchors.fill: parent
+                anchors.margins: 7
+                spacing: 8
+                Text { text: "🔒"; font.pixelSize: 13; color: "#CBD5E1"; Layout.alignment: Qt.AlignTop }
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: postDetailDrawer.view.selectedPost.access_tooltip || postDetailDrawer.view.selectedPost.access_label || "This post is locked and requires an active subscription or higher tier to download."
+                    font.family: "Segoe UI, sans-serif"
+                    font.pixelSize: 11
+                    color: "#CBD5E1"
+                }
+            }
+        }
+
         // Responsive Drawer Actions Toolbar (wraps cleanly on narrower drawer / Console ON)
         Flow {
             id: drawerActionsFlow
@@ -123,7 +150,7 @@ Rectangle {
 
             // Open In-App Lightbox Gallery Button
             Rectangle {
-                visible: postDetailDrawer.view.postViewableMedia.length > 0
+                visible: postDetailDrawer.view.postViewableMedia.length > 0 && !postDetailDrawer.view.selectedPost.is_locked
                 height: 28
                 width: Math.min(drawerActionsFlow.width, dGalTxt.implicitWidth + 14)
                 radius: 6
@@ -150,7 +177,7 @@ Rectangle {
 
             // Mark Post Button
             Rectangle {
-                visible: !postDetailDrawer.view.isLocalMode
+                visible: !postDetailDrawer.view.isLocalMode && !postDetailDrawer.view.selectedPost.is_locked
                 readonly property bool isM: !!postDetailDrawer.view.selectedPost.is_marked
                 height: 28
                 width: Math.min(drawerActionsFlow.width, dMkTxt.implicitWidth + 14)
@@ -180,7 +207,7 @@ Rectangle {
             Rectangle {
                 id: dDlBtn
                 readonly property bool isDispatched: postDetailDrawer.view.isUrlDispatched(postDetailDrawer.view.selectedPost.url)
-                visible: !postDetailDrawer.view.isLocalMode && !!(postDetailDrawer.view.selectedPost.url)
+                visible: !postDetailDrawer.view.isLocalMode && !!(postDetailDrawer.view.selectedPost.url) && !postDetailDrawer.view.selectedPost.is_locked
                 height: 28
                 width: Math.min(drawerActionsFlow.width, dDlTxt.implicitWidth + 16)
                 radius: 6

@@ -140,7 +140,6 @@ def build_request_headers(url: str, provider_id: str = "") -> Dict[str, str]:
     pid = (provider_id or "").lower()
     if "coomerfans" in low or pid == "coomerfans":
         headers["Referer"] = "https://coomerfans.com/"
-        headers["Origin"] = "https://coomerfans.com"
     elif "pawchive" in low or pid == "pawchive":
         # Pawchive CDN (n1-n4/t1-t4) blocks spoofed bare Chrome UAs with 403 and expects
         # our identifiable downloader User-Agent + contact headers.
@@ -149,6 +148,29 @@ def build_request_headers(url: str, provider_id: str = "") -> Dict[str, str]:
         headers.update(_CONTACT_HEADERS)
     elif "cum.st" in low or pid == "cumst":
         headers["Referer"] = "https://cum.st/"
+    elif "patreon" in low or pid == "patreon":
+        headers["Referer"] = "https://www.patreon.com/"
+        headers["Origin"] = "https://www.patreon.com"
+    elif "fanbox.cc" in low or "pximg.net" in low or pid == "fanbox":
+        headers["Referer"] = "https://www.fanbox.cc/"
+        headers["Origin"] = "https://www.fanbox.cc"
+    elif "subscribestar.adult" in low or pid == "subscribestar_adult":
+        headers["Referer"] = "https://subscribestar.adult/"
+        headers["Origin"] = "https://subscribestar.adult"
+    elif "subscribestar.com" in low or pid == "subscribestar":
+        headers["Referer"] = "https://www.subscribestar.com/"
+        headers["Origin"] = "https://www.subscribestar.com"
+
+    if pid in ("patreon", "fanbox", "subscribestar", "subscribestar_adult") or any(
+        h in low for h in ("patreon", "fanbox.cc", "subscribestar.")
+    ):
+        try:
+            from core.providers import user_agent_for_url
+            matched_ua = user_agent_for_url(url)
+            if matched_ua:
+                headers["User-Agent"] = matched_ua
+        except Exception:
+            pass
 
     cookie = cookie_for_url(url)
     if cookie:

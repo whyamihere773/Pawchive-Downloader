@@ -157,6 +157,10 @@ class BrowserPropsFiltersMixin(BrowserSignalsMixin):
     def creatorPostsOffset(self) -> int:
         return self._creator_posts_offset
 
+    @Property(int, notify=BrowserSignalsMixin.selectedCreatorChanged)
+    def creatorPostsPageSize(self) -> int:
+        return max(1, int(getattr(self, "_creator_posts_page_size", 50) or 50))
+
     @Property(bool, notify=BrowserSignalsMixin.selectedCreatorChanged)
     def creatorPostsHasMore(self) -> bool:
         return self._creator_posts_has_more
@@ -267,8 +271,14 @@ class BrowserPropsFiltersMixin(BrowserSignalsMixin):
             return
         if self._active_provider != clean:
             self._active_provider = clean
-            self._active_service = "all"
+            dp = getattr(prov, "_dp", None)
+            if dp is not None:
+                self._active_service = "all" if dp.is_logged_in() else "discover"
+            else:
+                self._active_service = "all"
             self._active_tag = ""
+            if not prov.capabilities().supports_global_post_search:
+                self._search_target = "creators"
             self._offset = 0
             self._selected_creator = {}
             self._selected_post = {}

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../../components"
+import "../settings"
 
 ColumnLayout {
     id: subTab0Content
@@ -670,6 +671,52 @@ ColumnLayout {
                 tooltip: subTab0Content.view.tr("opt_skip_post_covers_tip", "Do not download the post's featured cover/thumbnail image when attachments or content are present")
                 checked: subTab0Content.view.bridge ? subTab0Content.view.bridge.skipPostCovers : false
                 onCheckedChanged: if (subTab0Content.view.bridge) subTab0Content.view.bridge.skipPostCovers = checked
+            }
+        }
+    }
+
+    // Card 0.2b: File Naming & Subfolders (Quick Access — stays synced with Structure & Settings)
+    CardSection {
+        Layout.fillWidth: true
+        title: subTab0Content.view.tr("card_file_naming_quick", "File Naming & Subfolders")
+        iconText: "🏷️"
+        entranceOffsetY: subTab0Content.view.tabEntranceOffsetY * 1.35
+        entranceOpacity: subTab0Content.view.tabEntranceOpacity
+
+        ColumnLayout {
+            width: parent.width
+            Layout.fillWidth: true
+            spacing: 10
+
+            Flow {
+                width: parent.width
+                Layout.fillWidth: true
+                spacing: 14
+
+                StyledCheckBox {
+                    text: subTab0Content.view.tr("opt_subfolder_per_post", "Subfolder per post")
+                    tooltip: subTab0Content.view.tr("opt_subfolder_per_post_tip", "Organize downloads into subfolders named after each post (turn off to save all files directly in the creator folder using the filename pattern below)")
+                    checked: subTab0Content.view.bridge ? subTab0Content.view.bridge.subfolderPerPost : true
+                    onCheckedChanged: if (subTab0Content.view.bridge) subTab0Content.view.bridge.subfolderPerPost = checked
+                }
+
+                StyledCheckBox {
+                    text: subTab0Content.view.tr("opt_date_prefix", "Date Prefix")
+                    tooltip: subTab0Content.view.tr("opt_date_prefix_tip", "Prefix subfolder names with the post publication date [YYYY-MM-DD]")
+                    checked: subTab0Content.view.bridge ? subTab0Content.view.bridge.datePrefix : true
+                    onCheckedChanged: if (subTab0Content.view.bridge) subTab0Content.view.bridge.datePrefix = checked
+                }
+
+                StyledCheckBox {
+                    text: subTab0Content.view.tr("opt_file_index_prefix", "Index Prefix (001_...)")
+                    tooltip: subTab0Content.view.tr("opt_file_index_prefix_tip", "Prefix downloaded filenames with sequential index numbers (001_, 002_, ...) so they can be browsed in order without relying on time sorting")
+                    checked: subTab0Content.view.bridge ? subTab0Content.view.bridge.fileIndexPrefix : false
+                    onCheckedChanged: if (subTab0Content.view.bridge) subTab0Content.view.bridge.fileIndexPrefix = checked
+                }
+            }
+
+            SettingsFilenameTemplateCard {
+                view: subTab0Content.view
             }
         }
     }

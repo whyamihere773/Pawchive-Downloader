@@ -35,16 +35,146 @@ class CoomerFansClient:
 
     def __init__(self, timeout: int = 15, cookie: str = ""):
         self.timeout = timeout
+        self._explicit_cookie = (cookie or "").strip()
+        self.last_challenge_blocked = False
         self._session = requests.Session()
         self._session.headers.update(DEFAULT_HEADERS)
-        if cookie and cookie.strip():
-            self._session.headers["Cookie"] = cookie.strip()
+        if self._explicit_cookie:
+            for item in self._explicit_cookie.split(";"):
+                if "=" in item:
+                    k, v = item.strip().split("=", 1)
+                    if k.strip():
+                        self._session.cookies.set(k.strip(), v.strip(), domain="coomerfans.com")
+
+    @staticmethod
+    def _is_challenge_response(resp: requests.Response) -> bool:
+        if resp is None:
+            return False
+        if str(resp.headers.get("X-Bg-Decision", "")).strip().lower() == "challenge":
+            return True
+        if resp.status_code in (403, 503):
+            return True
+        body_low = (resp.text or "")[:2048].lower()
+        return "checking your browser" in body_low or "verifying you are human" in body_low
+
+    def _solve_botguard_challenge(self, resp: requests.Response) -> bool:
+        """
+        Solves the inline BotGuard anti-bot browser challenge automatically.
+        Extracts token, posts the browser environment signature to /__bg/checkbox,
+        and saves bg_clearance cookie into the active session.
+        """
+        try:
+            tokens = re.findall(r'var token\s*=\s*"([^"]+)"', resp.text or "")
+            if not tokens:
+                return False
+            token = tokens[0]
+            # Realistic pause simulating human interaction before answering challenge
+            time.sleep(1.0)
+            payload = {
+                "token": token,
+                "env": {
+                    "wd": False,
+                    "au": "",
+                    "mv": True,
+                    "dw": 1250,
+                    "tz": "America/New_York",
+                    "lg": "en-US",
+                    "hc": 16,
+                    "dm": 8,
+                    "tp": 0,
+                    "sw": 1920,
+                    "sh": 1080,
+                    "pl": 5,
+                    "pf": "Win32",
+                },
+            }
+            headers = {
+                "Content-Type": "application/json",
+                "Referer": "https://coomerfans.com/",
+                "Origin": "https://coomerfans.com",
+                "Sec-Fetch-Dest": "empty",
+                "Sec-Fetch-Mode": "cors",
+                "Sec-Fetch-Site": "same-origin",
+            }
+            cb_resp = self._session.post(
+                "https://coomerfans.com/__bg/checkbox",
+                json=payload,
+                headers=headers,
+                timeout=self.timeout,
+            )
+            if cb_resp.status_code == 200:
+                logger.info("🛡️ Automatically solved CoomerFans browser verification challenge", category="api")
+                return True
+        except Exception as e:
+            logger.debug(f"Failed to solve CoomerFans challenge: {e}", category="api")
+        return False
+
+    @staticmethod
+    def _normalize_media_url(raw_url: str) -> str:
+        u = html.unescape(raw_url or "").strip()
+        if not u or u.startswith("data:"):
+            return ""
+        if u.startswith("//"):
+            return f"https:{u}"
+        if u.startswith("/"):
+            return f"https://coomerfans.com{u}"
+        return u
+
+    def _sync_cookies_from_runtime(self) -> None:
+        try:
+            from core.providers import COOMERFANS, get_runtime_cookies
+            for k, v in get_runtime_cookies(COOMERFANS).items():
+                if k and v and self._session.cookies.get(k) != v:
+                    self._session.cookies.set(k, v, domain="coomerfans.com")
+        except Exception:
+            pass
+
+    def _publish_cookies_to_runtime(self) -> None:
+        try:
+            from core.providers import COOMERFANS, set_runtime_cookies
+            jar_dict = {c.name: c.value for c in self._session.cookies if c.name and c.value}
+            if jar_dict:
+                set_runtime_cookies(COOMERFANS, jar_dict)
+        except Exception:
+            pass
+
+    def _effective_cookie(self, url: str) -> str:
+        if self._explicit_cookie:
+            return self._explicit_cookie
+        try:
+            from core.providers import cookie_for_url
+            return cookie_for_url(url)
+        except Exception:
+            return ""
 
     def _fetch_html(self, url: str, timeout: Optional[int] = None) -> str:
         t = timeout or self.timeout
-        for attempt in range(3):
+        self.last_challenge_blocked = False
+        self._sync_cookies_from_runtime()
+        eff_cookie = self._effective_cookie(url)
+        if eff_cookie:
+            for item in eff_cookie.split(";"):
+                if "=" in item:
+                    k, v = item.strip().split("=", 1)
+                    if k.strip():
+                        self._session.cookies.set(k.strip(), v.strip(), domain="coomerfans.com")
+
+        for attempt in range(4):
             try:
                 resp = self._session.get(url, timeout=t)
+                self._publish_cookies_to_runtime()
+                if self._is_challenge_response(resp):
+                    if self._solve_botguard_challenge(resp):
+                        self._publish_cookies_to_runtime()
+                        # Re-request with newly acquired clearance cookies
+                        continue
+                    self.last_challenge_blocked = True
+                    logger.warning(
+                        "CoomerFans anti-bot verification challenge could not be resolved automatically "
+                        f"(HTTP {resp.status_code}).",
+                        category="api",
+                    )
+                    return ""
                 if resp.status_code == 429:
                     time.sleep(1.5 * (attempt + 1))
                     continue
@@ -53,8 +183,8 @@ class CoomerFansClient:
                 resp.raise_for_status()
                 return resp.text
             except Exception as e:
-                if attempt == 2:
-                    logger.debug(f"Failed to fetch {url} after 3 attempts: {e}", category="api")
+                if attempt == 3:
+                    logger.debug(f"Failed to fetch {url} after 4 attempts: {e}", category="api")
                     return ""
                 time.sleep(1.0 * (attempt + 1))
         return ""
@@ -166,9 +296,15 @@ class CoomerFansClient:
 
         if body_m:
             body = body_m.group(1)
-            # 1. Images
-            for img in re.findall(r'<img[^>]+src="([^"]+)"', body):
-                clean_u = html.unescape(img).strip()
+            # 1. Images (supports src, data-src lazy loading, and relative/protocol-relative URLs)
+            for tag_m in re.finditer(r'<img\b[^>]*>', body, re.IGNORECASE):
+                tag = tag_m.group(0)
+                src_m = re.search(r'\bdata-src=["\']([^"\']+)["\']', tag, re.IGNORECASE) or re.search(
+                    r'\bsrc=["\']([^"\']+)["\']', tag, re.IGNORECASE
+                )
+                if not src_m:
+                    continue
+                clean_u = self._normalize_media_url(src_m.group(1))
                 if not clean_u:
                     continue
                 path_part = clean_u.split("?")[0].split("#")[0].rstrip("/").rsplit("/", 1)[-1]
@@ -183,8 +319,8 @@ class CoomerFansClient:
                 )
 
             # 2. Videos (HTML5 video tags with expiration tokens)
-            for vid in re.findall(r'<source[^>]+src="([^"]+)"', body):
-                clean_u = html.unescape(vid).strip()
+            for vid in re.findall(r'<source[^>]+src=["\']([^"\']+)["\']', body, re.IGNORECASE):
+                clean_u = self._normalize_media_url(vid)
                 if not clean_u:
                     continue
                 path_part = clean_u.split("?")[0].split("#")[0].rstrip("/").rsplit("/", 1)[-1]
@@ -312,10 +448,17 @@ class CoomerFansClient:
                 if date_before and short_date and short_date > date_before:
                     continue
 
-                thumb_m = re.search(
-                    r'<div class="post-thumbs">\s*<figure>\s*<img[^>]+src="([^"]+)"', rest
+                thumb_tag_m = re.search(
+                    r'<div class="post-thumbs">\s*<figure>\s*(<img\b[^>]*>)', rest, re.IGNORECASE
                 )
-                thumb_url = html.unescape(thumb_m.group(1).strip()) if thumb_m else ""
+                thumb_url = ""
+                if thumb_tag_m:
+                    ttag = thumb_tag_m.group(1)
+                    tsrc_m = re.search(r'\bdata-src=["\']([^"\']+)["\']', ttag, re.IGNORECASE) or re.search(
+                        r'\bsrc=["\']([^"\']+)["\']', ttag, re.IGNORECASE
+                    )
+                    if tsrc_m:
+                        thumb_url = self._normalize_media_url(tsrc_m.group(1))
 
                 content_m = re.search(r'<p>(.*?)</p>', rest, re.DOTALL)
                 post_text = html.unescape(content_m.group(1).strip()) if content_m else ""

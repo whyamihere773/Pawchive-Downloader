@@ -151,16 +151,20 @@ class CoomerFansBrowserProvider(BaseBrowserProvider):
                 url += f"?page={page}"
 
         try:
-            resp = self._session.get(url, headers=self._request_headers(url), timeout=20)
-            if resp.status_code in (403, 503) or "Checking your browser" in (resp.text or "") or "Verifying you are human" in (resp.text or ""):
-                return BrowserPageResult(
-                    error="CoomerFans is temporarily requesting browser verification. Wait a moment and click Refresh, or import your browser cookies in Settings → Accounts.",
-                    auth_required=True,
-                )
-            if resp.status_code != 200:
-                return BrowserPageResult(error=f"HTTP {resp.status_code}")
-
-            html = resp.text or ""
+            client = self._client()
+            html = client._fetch_html(url, timeout=20)
+            # Persist solved BotGuard clearance cookies (bg_clearance, bg_trk) for subsequent pages
+            try:
+                self._session.cookies.update(client._session.cookies)
+            except Exception:
+                pass
+            if not html:
+                if client.last_challenge_blocked:
+                    return BrowserPageResult(
+                        error="CoomerFans anti-bot verification could not be resolved right now. Please click Refresh to retry.",
+                        auth_required=False,
+                    )
+                return BrowserPageResult(items=[], total=0, offset=offset, page_size=page_sz, has_more=False)
 
             # When CoomerFans finds 0 search matches it renders similar/random models below the banner
             if clean_q and (
@@ -202,9 +206,15 @@ class CoomerFansBrowserProvider(BaseBrowserProvider):
                 p_m = re.search(r"<p>([^<]+)</p>", inner_html, re.IGNORECASE)
                 disp_name = clean_text(html_lib.unescape(p_m.group(1).strip())) if p_m else slug
 
-                img_m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', inner_html, re.IGNORECASE)
+                img_m = re.search(r'<img[^>]+data-src=["\']([^"\']+)["\']', inner_html, re.IGNORECASE) or re.search(
+                    r'<img[^>]+src=["\']([^"\']+)["\']', inner_html, re.IGNORECASE
+                )
                 avatar_url = html_lib.unescape(img_m.group(1).strip()) if img_m else f"https://coomerfans.com/istorage/{uid}.jpg"
-                if avatar_url.startswith("/"):
+                if not avatar_url or avatar_url.startswith("data:"):
+                    avatar_url = f"https://coomerfans.com/istorage/{uid}.jpg"
+                elif avatar_url.startswith("//"):
+                    avatar_url = f"https:{avatar_url}"
+                elif avatar_url.startswith("/"):
                     avatar_url = f"https://{self.base_domain}{avatar_url}"
 
                 items.append(
@@ -284,6 +294,10 @@ class CoomerFansBrowserProvider(BaseBrowserProvider):
                 page_end=page,
                 cancel_event=cancel_event,
             )
+            try:
+                self._session.cookies.update(client._session.cookies)
+            except Exception:
+                pass
             items: List[Dict[str, Any]] = []
             for p in raw_posts or []:
                 if not isinstance(p, dict):
@@ -346,9 +360,7 @@ class CoomerFansBrowserProvider(BaseBrowserProvider):
                 has_more=has_more,
             )
         except Exception as e:
-            err_msg = str(e)
-            auth_req = "503" in err_msg or "403" in err_msg or "Checking your browser" in err_msg
-            return BrowserPageResult(error=err_msg, auth_required=auth_req)
+            return BrowserPageResult(error=str(e), auth_required=False)
 
     def get_post_detail(
         self,
@@ -371,6 +383,10 @@ class CoomerFansBrowserProvider(BaseBrowserProvider):
             parsed = KemonoURLParser.parse(post_url)
             client = self._client()
             full_post = client.fetch_single_post(parsed)
+            try:
+                self._session.cookies.update(client._session.cookies)
+            except Exception:
+                pass
             if not full_post or not isinstance(full_post, dict):
                 return None
 

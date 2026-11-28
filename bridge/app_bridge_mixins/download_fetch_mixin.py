@@ -485,6 +485,27 @@ class DownloadFetchMixin(AppBridgeSignalsMixin):
                     self.statusTextChanged.emit()
                     return
 
+                # Enforce direct-platform download access gate (allow free/unlocked only; block locked posts)
+                if getattr(parsed, "is_direct_provider", False):
+                    from services.direct_providers.fetch_adapter import filter_downloadable_posts, get_direct_provider_for_parsed
+                    dprov = get_direct_provider_for_parsed(parsed)
+                    posts, locked_cnt, gate_notice = filter_downloadable_posts(
+                        posts,
+                        platform_name=dprov.display_name if dprov else parsed.service,
+                        is_logged_in=dprov.is_logged_in() if dprov else False,
+                    )
+                    if gate_notice:
+                        logger.warning(f"🔒 {gate_notice}", category="auth") if not posts else logger.info(f"🔒 {gate_notice}", category="auth")
+                        b_bridge = getattr(self, "_browser_bridge", None)
+                        if b_bridge is not None and hasattr(b_bridge, "toastRequested"):
+                            b_bridge.toastRequested.emit(gate_notice, "warning" if not posts else "info")
+                    if not posts:
+                        self._is_downloading = bool(self.downloader._is_running)
+                        self._status_text = f"Progress: Idle ({locked_cnt} locked post(s))"
+                        self.isDownloadingChanged.emit()
+                        self.statusTextChanged.emit()
+                        return
+
                 if homog_ctx is not None:
                     from core.homogeneous_sync import filter_posts_for_disk_sync
                     b_bridge = getattr(self, "_browser_bridge", None)

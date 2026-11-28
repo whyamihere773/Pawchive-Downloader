@@ -149,6 +149,10 @@ def build_creator_card_dto(
         "is_marked": bool(is_marked),
         "is_unimported": bool(is_unimported),
         "is_favorited": bool(is_favorited),
+        "is_direct_platform": False,
+        "viewer_relationship": "",
+        "viewer_tier_label": "",
+        "can_download_creator": True,
     }
 
 
@@ -403,6 +407,12 @@ def build_post_card_dto(
         "is_marked": bool(is_marked),
         "is_dm": bool(is_dm),
         "is_unimported": bool(is_unimported),
+        "is_direct_platform": False,
+        "access_state": "free",
+        "is_locked": False,
+        "is_downloadable": True,
+        "access_label": "",
+        "access_tooltip": "",
     }
 
 

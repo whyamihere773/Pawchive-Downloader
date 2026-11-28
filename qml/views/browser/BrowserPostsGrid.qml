@@ -23,6 +23,9 @@ SmoothGridView {
 
         readonly property var pData: model.creator || modelData || ({})
         readonly property bool isMarked: !!pData.is_marked
+        readonly property bool isLocked: !postsGrid.view.isLocalMode && !!pData.is_locked
+        readonly property string accessLabel: String(pData.access_label || "")
+        readonly property string accessTooltip: String(pData.access_tooltip || "")
         readonly property string diskStatus: (!postsGrid.view.isLocalMode && pData.disk_status) ? String(pData.disk_status) : "none"
         readonly property bool isDiskComplete: diskStatus === "complete"
         readonly property bool isDiskPartial: diskStatus === "partial"
@@ -35,16 +38,20 @@ SmoothGridView {
             anchors.fill: parent
             anchors.margins: 5
             radius: 10
-            color: pCardHover.hovered ? "#161E2E" : "#111622"
-            border.color: isMarked
-                ? "#38BDF8"
-                : (isDiskComplete
-                    ? "#10B981"
-                    : (isDiskPartial
-                        ? "#F59E0B"
-                        : (pCardHover.hovered ? "#38BDF8" : "#1E293B")))
-            border.width: (isMarked || isDiskComplete || isDiskPartial) ? (pCardHover.hovered ? 2 : 1.75) : 1
+            opacity: isLocked ? 0.50 : 1.0
+            color: isLocked ? "#0D111A" : (pCardHover.hovered ? "#161E2E" : "#111622")
+            border.color: isLocked
+                ? (pCardHover.hovered ? "#475569" : "#1E293B")
+                : (isMarked
+                    ? "#38BDF8"
+                    : (isDiskComplete
+                        ? "#10B981"
+                        : (isDiskPartial
+                            ? "#F59E0B"
+                            : (pCardHover.hovered ? "#38BDF8" : "#1E293B"))))
+            border.width: (!isLocked && (isMarked || isDiskComplete || isDiskPartial)) ? (pCardHover.hovered ? 2 : 1.75) : 1
             clip: true
+            Behavior on opacity { NumberAnimation { duration: 150 } }
 
             HoverHandler { id: pCardHover }
 
@@ -185,9 +192,42 @@ SmoothGridView {
                         tooltipText: "Haven't archived this post yet (previews only)"
                     }
 
-                    // Mark Post Button (top-right, Online Mode)
+                    // Monochrome Lock Pill (bottom-left of thumbnail when locked — zero color clash with download status)
                     Rectangle {
-                        visible: !postsGrid.view.isLocalMode
+                        id: postLockPill
+                        objectName: "postLockedBadge"
+                        visible: isLocked
+                        anchors.left: parent.left
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 6
+                        height: 20
+                        width: Math.min(parent.width - 12, lockPillTxt.implicitWidth + 12)
+                        radius: 5
+                        z: 3
+                        color: "#E60B0E14"
+                        border.color: "#475569"
+                        border.width: 1
+                        Text {
+                            id: lockPillTxt
+                            anchors.centerIn: parent
+                            width: parent.width - 10
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            text: "🔒 " + (accessLabel || "Locked")
+                            font.family: "Segoe UI, sans-serif"
+                            font.pixelSize: 10
+                            font.weight: Font.Medium
+                            color: "#CBD5E1"
+                        }
+                        HoverHandler { id: lockPillHover }
+                        ToolTip.visible: lockPillHover.hovered && accessTooltip.length > 0
+                        ToolTip.delay: 200
+                        ToolTip.text: accessTooltip
+                    }
+
+                    // Mark Post Button (top-right, Online Mode — hidden for locked posts)
+                    Rectangle {
+                        visible: !postsGrid.view.isLocalMode && !isLocked
                         anchors.top: parent.top
                         anchors.right: parent.right
                         anchors.margins: 6

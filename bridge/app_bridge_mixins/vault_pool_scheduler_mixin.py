@@ -435,22 +435,45 @@ class VaultPoolSchedulerMixin(AppBridgeSignalsMixin):
     def importBrowserCookiesToProvider(self, providerId: str, browserId: str = "") -> bool:
         from services.cookie_importer import browser_cookie_importer
         from core.auth_manager import auth_manager
+        from core.providers import is_direct_provider
         try:
-            res = browser_cookie_importer.import_auto_detect(preferred_browser=browserId or None)
+            res = browser_cookie_importer.import_for_provider(providerId, preferred_browser=browserId or None)
             c_str = res.get("cookie_string", "")
             if c_str:
                 auth_manager.set_credential(providerId, {"cookie": c_str})
                 if providerId == "kemono":
                     self.cookieString = c_str
                     self.saveSettings()
+                if is_direct_provider(providerId):
+                    from core.rate_governor_registry import rate_governor_registry
+                    rate_governor_registry.clear_auth_expired(providerId)
                 self.providersChanged.emit()
                 self.cookieWatchdogChanged.emit()
+                if getattr(self, "_browser_bridge", None) is not None:
+                    self._browser_bridge.notifyProviderAuthChanged(providerId)
                 self.cookieImportCompleted.emit(True, res.get("browser_name", "Browser"))
                 return True
         except Exception as e:
             logger.error(f"Browser cookie import to {providerId} failed: {e}", category="cookie")
             self.cookieImportCompleted.emit(False, str(e))
         return False
+
+    @Slot(str)
+    def openProviderWebLogin(self, providerId: str):
+        """Opens the native lazy-loaded QtWebEngine sign-in window for a direct platform."""
+        pid = (providerId or "").strip().lower()
+        if not pid:
+            return
+        from services.web_login_dialog import open_provider_web_login
+
+        def _done(done_pid: str, ok: bool, msg: str):
+            self.providerLoginFinished.emit(done_pid, bool(ok), str(msg or ""))
+            if ok:
+                self.providersChanged.emit()
+                if getattr(self, "_browser_bridge", None) is not None:
+                    self._browser_bridge.notifyProviderAuthChanged(done_pid)
+
+        open_provider_web_login(pid, on_finished=_done)
 
     @Slot(str, str, str)
     def loginProviderWithCredentials(self, providerId: str, username: str, password: str):

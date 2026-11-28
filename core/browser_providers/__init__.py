@@ -27,6 +27,7 @@ from core.browser_providers.registry import (
 from core.browser_providers import cumst_provider as _cumst_provider  # noqa: F401
 from core.browser_providers import pawchive_provider as _pawchive_provider  # noqa: F401
 from core.browser_providers import coomerfans_provider as _coomerfans_provider  # noqa: F401
+from core.browser_providers import direct_browser_provider as _direct_browser_provider  # noqa: F401
 
 __all__ = [
     "BaseBrowserProvider",

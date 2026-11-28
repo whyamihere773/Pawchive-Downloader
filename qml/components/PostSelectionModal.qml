@@ -18,10 +18,21 @@ Item {
     property var allPosts: []
     property var filteredPosts: []
     property string searchFilter: ""
+    property string accessFilter: "all"  // "all" | "available" | "free"
     property int selectedCount: 0
     property int totalFilesCount: 0
     property int totalSelectedFiles: 0
     property int _selectionTick: 0
+
+    readonly property int lockedCount: {
+        var posts = allPosts || []
+        var cnt = 0
+        for (var i = 0; i < posts.length; i++) {
+            if (posts[i] && posts[i].is_locked) cnt++
+        }
+        return cnt
+    }
+    readonly property int downloadableCount: Math.max(0, (allPosts || []).length - lockedCount)
 
     readonly property int unimportedCount: {
         var posts = allPosts || []
@@ -314,9 +325,12 @@ Item {
                 } else {
                     selF = p.selected !== false ? totalF : 0
                 }
-                var defaultPostSel = (filesList.length > 0) ? ((selF > 0) && (p.selected !== false)) : (p.selected !== false)
-                var isPostSel = savedPost ? (!!savedPost.selected && (filesList.length === 0 || selF > 0)) : defaultPostSel
-                if (filesList.length === 0) {
+                var pIsLocked = !!p.is_locked
+                var defaultPostSel = pIsLocked ? false : ((filesList.length > 0) ? ((selF > 0) && (p.selected !== false)) : (p.selected !== false))
+                var isPostSel = pIsLocked ? false : (savedPost ? (!!savedPost.selected && (filesList.length === 0 || selF > 0)) : defaultPostSel)
+                if (pIsLocked) {
+                    selF = 0
+                } else if (filesList.length === 0) {
                     selF = isPostSel ? totalF : 0
                 }
                 var pThumb = String(p.thumbnail || "")
@@ -346,7 +360,12 @@ Item {
                     is_dm: !!p.is_dm,
                     is_unimported: pIsUnimp,
                     hasVideo: pHasVideo,
-                    hasGif: pHasGif
+                    hasGif: pHasGif,
+                    is_locked: pIsLocked,
+                    is_downloadable: !pIsLocked,
+                    access_state: String(p.access_state || (pIsLocked ? "locked_login" : "free")),
+                    access_label: String(p.access_label || (pIsLocked ? "Locked" : "")),
+                    access_tooltip: String(p.access_tooltip || "")
                 })
             }
         }
@@ -454,9 +473,12 @@ Item {
 
     function updateFilteredPosts() {
         var query = searchFilter.trim().toLowerCase()
+        var acc = accessFilter || "all"
         var out = []
         for (var i = 0; i < allPosts.length; i++) {
             var item = allPosts[i]
+            if (acc === "available" && item.is_locked) continue
+            if (acc === "free" && (item.is_locked || String(item.access_state || "") !== "free")) continue
             if (!query) {
                 out.push(item)
             } else {
@@ -477,6 +499,8 @@ Item {
     }
 
     function _applyPostSelected(modelIndex, targetState) {
+        if (modelIndex < 0 || modelIndex >= postsModel.count) return
+        if (postsModel.get(modelIndex).is_locked) return
         postsModel.setProperty(modelIndex, "selected", targetState)
         var id = String(postsModel.get(modelIndex).id || "")
         for (var i = 0; i < allPosts.length; i++) {
@@ -578,7 +602,7 @@ Item {
 
     function selectAll(val) {
         postSelectionAnchor = -1
-        if (searchFilter.trim() !== "") {
+        if (searchFilter.trim() !== "" || accessFilter !== "all") {
             for (var j = 0; j < postsModel.count; j++) {
                 _applyPostSelected(j, val)
             }
@@ -586,20 +610,23 @@ Item {
             return
         }
         for (var i = 0; i < allPosts.length; i++) {
-            allPosts[i].selected = val
+            var effVal = allPosts[i].is_locked ? false : val
+            allPosts[i].selected = effVal
             if (allPosts[i].files) {
                 for (var f = 0; f < allPosts[i].files.length; f++) {
-                    allPosts[i].files[f].selected = val
+                    allPosts[i].files[f].selected = effVal
                 }
-                allPosts[i].selectedFileCount = val ? allPosts[i].files.length : 0
+                allPosts[i].selectedFileCount = effVal ? allPosts[i].files.length : 0
             } else {
-                allPosts[i].selectedFileCount = val ? (allPosts[i].fileCount || 0) : 0
+                allPosts[i].selectedFileCount = effVal ? (allPosts[i].fileCount || 0) : 0
             }
         }
         for (var k = 0; k < postsModel.count; k++) {
-            postsModel.setProperty(k, "selected", val)
+            var rowLocked = !!postsModel.get(k).is_locked
+            var rowVal = rowLocked ? false : val
+            postsModel.setProperty(k, "selected", rowVal)
             var curF = postsModel.get(k).fileCount || 0
-            postsModel.setProperty(k, "selectedFileCount", val ? curF : 0)
+            postsModel.setProperty(k, "selectedFileCount", rowVal ? curF : 0)
         }
         modalRoot._selectionTick += 1
         updateTotals()

@@ -53,7 +53,12 @@ class BrowserCartDispatchMixin(BrowserSignalsMixin):
 
     @Slot("QVariantMap", result=bool)
     def toggleMarkItem(self, item_map: Dict[str, Any]) -> bool:
-        now_marked = self._mark_manager.toggle_item(dict(item_map or {}))
+        item = dict(item_map or {})
+        if item.get("is_locked"):
+            reason = str(item.get("access_tooltip") or item.get("access_label") or "This post is locked and cannot be downloaded.")
+            self.toastRequested.emit(reason, "info")
+            return False
+        now_marked = self._mark_manager.toggle_item(item)
         self._sync_marks_to_models()
         return now_marked
 
@@ -68,7 +73,8 @@ class BrowserCartDispatchMixin(BrowserSignalsMixin):
         hi = min(count - 1, max(int(start_index), int(end_index)))
         if lo > hi:
             return 0
-        items = [model.get(i) for i in range(lo, hi + 1)]
+        raw_items = [model.get(i) for i in range(lo, hi + 1)]
+        items = [it for it in raw_items if not (isinstance(it, dict) and it.get("is_locked"))] if mark_state else raw_items
         changed = self._mark_manager.set_items_marked(items, bool(mark_state))
         if changed:
             self._sync_marks_to_models()

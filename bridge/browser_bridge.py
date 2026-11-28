@@ -108,6 +108,7 @@ class BrowserBridge(
         self._selected_creator: Dict[str, Any] = {}
         self._creator_section: str = "posts"            # "posts" | "dms"
         self._creator_posts_offset: int = 0
+        self._creator_posts_page_size: int = 50
         self._creator_posts_total: int = 0
         self._creator_posts_has_more: bool = False
         self._creator_posts_query: str = ""

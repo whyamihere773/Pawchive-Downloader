@@ -187,10 +187,51 @@ ColumnLayout {
             Text {
                 text: headerRoot.modal.isInspecting
                     ? headerRoot.modal.tr("label_inspect_files_subtitle", "Inspect attachments and toggle individual files to download.")
-                    : headerRoot.modal.tr("post_selector_subtitle", "Choose specific posts to download or filter visually by thumbnail.")
+                    : (headerRoot.modal.lockedCount > 0
+                        ? (headerRoot.modal.downloadableCount + " downloadable • " + headerRoot.modal.lockedCount + " locked (higher tier or subscription required)")
+                        : headerRoot.modal.tr("post_selector_subtitle", "Choose specific posts to download or filter visually by thumbnail."))
                 font.family: "Segoe UI, sans-serif"
                 font.pixelSize: 11
                 color: "#94A3B8"
+            }
+
+            // Monochrome Access Filter (shown only when locked direct-platform posts are present)
+            Row {
+                visible: !headerRoot.modal.isInspecting && headerRoot.modal.lockedCount > 0
+                spacing: 6
+                Repeater {
+                    model: [
+                        { id: "all", label: "All Posts" },
+                        { id: "available", label: "Available to Me" },
+                        { id: "free", label: "Free Only" }
+                    ]
+                    delegate: Rectangle {
+                        readonly property bool isSel: headerRoot.modal.accessFilter === modelData.id
+                        height: 22
+                        implicitWidth: accFiltTxt.implicitWidth + 12
+                        radius: 4
+                        color: isSel ? "#1E293B" : "#0D111A"
+                        border.color: isSel ? "#CBD5E1" : "#334155"
+                        border.width: 1
+                        Text {
+                            id: accFiltTxt
+                            anchors.centerIn: parent
+                            text: modelData.label
+                            font.family: "Segoe UI, sans-serif"
+                            font.pixelSize: 10
+                            font.weight: isSel ? Font.Bold : Font.Normal
+                            color: isSel ? "#F8FAFC" : "#94A3B8"
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                headerRoot.modal.accessFilter = modelData.id
+                                headerRoot.modal.updateFilteredPosts()
+                            }
+                        }
+                    }
+                }
             }
         }
 

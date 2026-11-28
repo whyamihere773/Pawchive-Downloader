@@ -138,8 +138,14 @@ class URLParseResult:
         return bool(self.post_id) or self.provider in ("bunkr", "erome", "nhentai")
 
     @property
+    def is_direct_provider(self) -> bool:
+        from core.providers import DIRECT_PROVIDERS
+        return self.provider in DIRECT_PROVIDERS
+
+    @property
     def is_external_provider(self) -> bool:
-        return self.provider not in ("kemono", "coomerfans")
+        from core.providers import DIRECT_PROVIDERS
+        return self.provider not in ("kemono", "coomerfans") + DIRECT_PROVIDERS
 
     @property
     def api_base_url(self) -> str:
@@ -232,7 +238,7 @@ class KemonoURLParser:
 
     # Native platform patterns for cross-post resolution
     PATREON_NATIVE_PATTERN = re.compile(
-        r"https?://(?:www\.)?patreon\.com/posts/(?:[a-zA-Z0-9_-]+-)?(\d+)",
+        r"https?://(?:www\.)?patreon\.com/(?:(?:c|cw)/[^/?#]+/|[^/?#]+/)?posts/(?:[^/?#]*-)?(\d+)(?:/|\?|$)",
         re.IGNORECASE
     )
     FANBOX_NATIVE_PATTERN = re.compile(
@@ -493,6 +499,15 @@ class KemonoURLParser:
                 provider="kemono",
                 extra_data=extra_data
             )
+
+        # Check direct authenticated creator platforms (Patreon, Pixiv Fanbox, SubscribeStar, SubscribeStar Adult)
+        try:
+            from services.direct_providers import direct_provider_registry
+            direct_res = direct_provider_registry.parse_url(url)
+            if direct_res is not None and direct_res.is_valid:
+                return direct_res
+        except Exception:
+            pass
 
         # Check native platforms (Patreon, Fanbox, Fantia, Boosty, Subscribestar, DLsite)
         m_pat = cls.PATREON_NATIVE_PATTERN.search(url)

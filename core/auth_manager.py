@@ -186,6 +186,12 @@ SUPPORTED_PROVIDERS: Dict[str, Dict[str, Any]] = {
     }
 }
 
+try:
+    from core.auth_direct_providers import DIRECT_AUTH_PROVIDERS as _DIRECT_AUTH_PROVIDERS
+    SUPPORTED_PROVIDERS.update(_DIRECT_AUTH_PROVIDERS)
+except Exception:
+    pass
+
 
 class AuthManager:
     """
@@ -476,6 +482,7 @@ class AuthManager:
             "category": meta["category"],
             "auth_type": meta["auth_type"],
             "supports_credentials_login": bool(meta.get("supports_credentials_login", False)),
+            "supports_web_login": bool(meta.get("supports_web_login", False)),
             "is_logged_in": logged_in,
             "status_text": status_text,
             "status_color": status_color,
@@ -802,6 +809,30 @@ class AuthManager:
                 return False, f"Cum.st returned HTTP {resp2.status_code}.", {}
             except Exception as e:
                 return False, f"Connection failed: {e}", {}
+
+        # 4. Direct Authenticated Platforms (Patreon, Pixiv Fanbox, SubscribeStar, SubscribeStar Adult)
+        from core.providers import is_direct_provider
+        if is_direct_provider(provider_id):
+            try:
+                from services.direct_providers import direct_provider_registry
+                from core.rate_governor_registry import rate_governor_registry
+                prov = direct_provider_registry.get(provider_id)
+                if prov is None:
+                    return False, f"Direct provider '{provider_id}' is not registered.", {}
+                cookie = self.get_credential(provider_id, "cookie")
+                ua = self.get_credential(provider_id, "user_agent")
+                ok, msg, details = prov.validate_session(cookie=cookie, user_agent=ua)
+                if ok:
+                    updates: Dict[str, Any] = {"last_verified": int(time.time())}
+                    uname = str((details or {}).get("username") or "").strip()
+                    if uname:
+                        updates["username"] = uname
+                    self.set_credential(provider_id, updates)
+                    rate_governor_registry.clear_auth_expired(provider_id)
+                    direct_provider_registry.invalidate_provider_caches(provider_id)
+                return ok, msg, details or {}
+            except Exception as e:
+                return False, f"Validation failed: {e}", {}
 
         # Fallback
         return True, "Credential saved securely in encrypted vault.", {}

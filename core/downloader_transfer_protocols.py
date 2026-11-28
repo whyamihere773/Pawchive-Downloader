@@ -70,6 +70,15 @@ class DownloaderTransferProtocolsMixin:
 
         target_folder = os.path.dirname(task.target_path)
         custom_fn = os.path.basename(task.target_path)
+        from core.providers import cookie_for_url, user_agent_for_url
+        svc_low = (task.service or "").lower()
+        ref_url = EMBED_REFERERS.get(svc_low, "")
+        if not ref_url and svc_low == "patreon":
+            ref_url = "https://www.patreon.com/"
+        elif not ref_url and svc_low == "fanbox":
+            ref_url = "https://www.fanbox.cc/"
+        yt_cookie = cookie_for_url(task.url) or (cookie_for_url(ref_url) if ref_url else "")
+        yt_ua = user_agent_for_url(task.url) or (user_agent_for_url(ref_url) if ref_url else "")
         ok, msg = self.ytdlp_manager.download_media(
             url=task.url,
             target_folder=target_folder,
@@ -77,7 +86,9 @@ class DownloaderTransferProtocolsMixin:
             cancel_event=self._cancel_event,
             pause_event=self._pause_event,
             progress_callback=_ytdlp_prog,
-            referer=EMBED_REFERERS.get((task.service or "").lower(), "")
+            referer=ref_url,
+            cookie_header=yt_cookie,
+            user_agent=yt_ua,
         )
         if not ok and is_not_a_video_error(msg):
             logger.info(f"⏭️ [yt-dlp] Skipping {task.url}: not a video link", category="ytdlp")
@@ -388,12 +399,18 @@ class DownloaderTransferProtocolsMixin:
         logger.info(f"  ↪ Multipart fallback: {mp_err} — switching to standard single stream download...", category="file")
 
         # Re-acquire single stream response stream since resp was closed for multipart
+        # Force a fresh connection ("Connection": "close") so we don't inherit a broken/stale
+        # keep-alive socket from the aborted multipart pool.
         resp = None
+        fallback_headers = dict(req_headers)
+        fallback_headers["Connection"] = "close"
+        fallback_browser_headers = dict(browser_headers)
+        fallback_browser_headers["Connection"] = "close"
         try:
-            resp = session.get(task.url, stream=True, timeout=(25, 60), headers=req_headers)
+            resp = session.get(task.url, stream=True, timeout=(25, 60), headers=fallback_headers)
             if resp.status_code not in (200, 206):
                 clean_sess = self._new_cookieless_session()
-                clean_resp = clean_sess.get(task.url, stream=True, timeout=(25, 60), headers=browser_headers)
+                clean_resp = clean_sess.get(task.url, stream=True, timeout=(25, 60), headers=fallback_browser_headers)
                 if clean_resp.status_code in (200, 206):
                     resp.close()
                     resp = clean_resp

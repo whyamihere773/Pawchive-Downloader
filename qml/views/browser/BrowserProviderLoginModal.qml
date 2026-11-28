@@ -20,10 +20,14 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     readonly property string targetPid: providerLoginModal.view.loginModalProviderId || (providerLoginModal.view.bBridge ? providerLoginModal.view.bBridge.activeProvider : "pawchive")
+    readonly property bool isDirectWebLogin: targetPid === "patreon" || targetPid === "fanbox" || targetPid === "subscribestar" || targetPid === "subscribestar_adult"
     readonly property string targetDisplayName: {
         if (targetPid === "pawchive") return "Pawchive"
         if (targetPid === "cumst") return "Cum.st"
-        if (targetPid === "coomerfans") return "CoomerFans"
+        if (targetPid === "patreon") return "Patreon"
+        if (targetPid === "fanbox") return "Pixiv Fanbox"
+        if (targetPid === "subscribestar") return "SubscribeStar"
+        if (targetPid === "subscribestar_adult") return "SubscribeStar Adult"
         return providerLoginModal.view.activeProviderDisplayName
     }
 
@@ -97,8 +101,79 @@ Popup {
             }
         }
 
-        // Username & Password Login
+        // In-App Sign-In Window (Direct Platforms: handles 2FA & verification cleanly)
         Rectangle {
+            visible: providerLoginModal.isDirectWebLogin
+            Layout.fillWidth: true
+            implicitHeight: webLoginCol.implicitHeight + 20
+            radius: 8
+            color: "#0B0F19"
+            border.color: "#1E293B"
+            border.width: 1
+
+            ColumnLayout {
+                id: webLoginCol
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 8
+
+                Text {
+                    Layout.fillWidth: true
+                    text: "Sign In Directly (Recommended)"
+                    font.family: "Segoe UI, sans-serif"
+                    font.pixelSize: 11
+                    font.weight: Font.Bold
+                    color: "#CBD5E1"
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: "Opens a secure in-app sign-in window for " + providerLoginModal.targetDisplayName + " with full 2FA & verification support. Your session is saved locally to the DPAPI vault."
+                    font.family: "Segoe UI, sans-serif"
+                    font.pixelSize: 11
+                    color: "#94A3B8"
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 34
+                    radius: 7
+                    opacity: (providerLoginModal.view.bBridge && providerLoginModal.view.bBridge.isLoggingInProvider) ? 0.6 : 1.0
+                    color: webSignInMouse.containsMouse ? "#0EA5E9" : "#0284C7"
+                    Springy { hover: webSignInMouse.containsMouse; pressed: webSignInMouse.pressed }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: (providerLoginModal.view.bBridge && providerLoginModal.view.bBridge.isLoggingInProvider)
+                              ? "Waiting for sign-in…"
+                              : ("🔐 Sign In with " + providerLoginModal.targetDisplayName)
+                        font.family: "Segoe UI, sans-serif"
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                        color: "#FFFFFF"
+                    }
+                    MouseArea {
+                        id: webSignInMouse
+                        objectName: "loginWebSignInBtn"
+                        anchors.fill: parent
+                        enabled: !(providerLoginModal.view.bBridge && providerLoginModal.view.bBridge.isLoggingInProvider)
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (providerLoginModal.view.bBridge) {
+                                providerLoginModal.view.loginModalError = ""
+                                providerLoginModal.view.bBridge.openProviderWebLogin(providerLoginModal.targetPid)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Username & Password Login (Archive platforms)
+        Rectangle {
+            visible: !providerLoginModal.isDirectWebLogin
             Layout.fillWidth: true
             implicitHeight: credCol.implicitHeight + 20
             radius: 8

@@ -582,6 +582,26 @@ class RemoteThumbProvider(QQuickAsyncImageProvider):
         self._shutting_down = False
         self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="RemoteThumb")
         atexit.register(self.shutdown)
+        _register_remote_thumb_provider(self)
+
+    def prewarm_urls(self, urls, provider_id: str = "", max_items: int = 16) -> None:
+        """Low-priority background pre-warm of upcoming page thumbnails into disk cache."""
+        if self._shutting_down or not urls:
+            return
+        pid = urllib.parse.quote((provider_id or "").strip(), safe="")
+        count = 0
+        for raw_u in urls:
+            if count >= max_items or self._shutting_down:
+                break
+            u = str(raw_u or "").strip()
+            if not u or not u.startswith(("http://", "https://")):
+                continue
+            key = hashlib.sha1(f"{u}|{REMOTE_THUMB_BOX}".encode("utf-8")).hexdigest()
+            if self._is_negative_cached(key) or not self._read_disk_cache(key).isNull():
+                continue
+            image_id = f"{pid}/{urllib.parse.quote(u, safe='')}"
+            self._executor.submit(self._fetch_and_decode, image_id, QSize(360, 260), None)
+            count += 1
 
     def shutdown(self) -> None:
         self._shutting_down = True
@@ -614,6 +634,11 @@ class RemoteThumbProvider(QQuickAsyncImageProvider):
             sess = requests.Session()
             self._tls.session = sess
         return sess
+
+    def clear_negative_cache(self) -> None:
+        """Drop negative thumbnail cache entries (e.g. after acquiring fresh session cookies)."""
+        with self._neg_lock:
+            self._neg_cache.clear()
 
     def _is_negative_cached(self, key: str) -> bool:
         now = time.monotonic()
@@ -804,3 +829,31 @@ class RemoteThumbProvider(QQuickAsyncImageProvider):
             size.setWidth(out.width())
             size.setHeight(out.height())
         return out
+
+
+_REMOTE_THUMB_INSTANCE = None
+
+
+def _register_remote_thumb_provider(inst: RemoteThumbProvider) -> None:
+    global _REMOTE_THUMB_INSTANCE
+    _REMOTE_THUMB_INSTANCE = inst
+
+
+def prewarm_remote_thumbnails(urls, provider_id: str = "") -> None:
+    """Safely pre-warm thumbnails if RemoteThumbProvider has been initialized."""
+    inst = _REMOTE_THUMB_INSTANCE
+    if inst is not None:
+        try:
+            inst.prewarm_urls(urls, provider_id=provider_id)
+        except Exception:
+            pass
+
+
+def clear_remote_thumb_negative_cache() -> None:
+    """Clear negative thumbnail cache entries when provider auth/session cookies change."""
+    inst = _REMOTE_THUMB_INSTANCE
+    if inst is not None:
+        try:
+            inst.clear_negative_cache()
+        except Exception:
+            pass

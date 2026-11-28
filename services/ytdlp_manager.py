@@ -261,7 +261,9 @@ class YtDlpManager:
         pause_event: Optional[threading.Event] = None,
         progress_callback: Optional[Callable[[int, int, str, str], None]] = None,
         timeout: int = 600,
-        referer: str = ""
+        referer: str = "",
+        cookie_header: str = "",
+        user_agent: str = "",
     ) -> Tuple[bool, str]:
         """
         Executes yt-dlp.exe on a media URL, writing output to target_folder with
@@ -279,9 +281,9 @@ class YtDlpManager:
                 return False, f"{self.binary_name} is missing and could not be downloaded."
 
         browser = self.cookies_browser
-        if browser and self._cookies_failed != browser:
+        if not cookie_header and browser and self._cookies_failed != browser:
             ok, msg, raw = self._download_media(url, target_folder, custom_filename, cancel_event, pause_event,
-                                                progress_callback, timeout, referer, browser)
+                                                progress_callback, timeout, referer, browser, cookie_header, user_agent)
             if ok or not is_cookie_error(raw):
                 return ok, msg
             # Not the video's fault: download without the sign-in (and stop trying it this session)
@@ -290,11 +292,11 @@ class YtDlpManager:
                            f"them without it. Firefox works best; Chrome, Edge and Brave have to be closed, and "
                            f"their newest versions can't be read at all.", category="ytdlp")
         ok, msg, _raw = self._download_media(url, target_folder, custom_filename, cancel_event, pause_event,
-                                             progress_callback, timeout, referer, "")
+                                             progress_callback, timeout, referer, "", cookie_header, user_agent)
         return ok, msg
 
     def _download_media(self, url, target_folder, custom_filename, cancel_event, pause_event, progress_callback,
-                        timeout, referer, browser) -> Tuple[bool, str, str]:
+                        timeout, referer, browser, cookie_header="", user_agent="") -> Tuple[bool, str, str]:
         """One yt-dlp run: (success, message, yt-dlp's whole error text)."""
         os.makedirs(target_folder, exist_ok=True)
 
@@ -317,10 +319,15 @@ class YtDlpManager:
             rate_bps = int(bandwidth_limiter.get_rate_bps())
             if rate_bps > 0:
                 cmd += ["--limit-rate", f"{rate_bps}"]
-        # Domain-locked Vimeo embeds only play when the request says it comes from the creator's site
-        if referer and "vimeo.com" in url.lower():
+        # Domain-locked Vimeo embeds & authenticated HLS streams need matching Referer / Cookie / User-Agent
+        u_low = (url or "").lower()
+        if referer and ("vimeo.com" in u_low or ".m3u8" in u_low or "patreon" in u_low or "mux.com" in u_low):
             cmd += ["--referer", referer]
-        if browser:
+        if user_agent:
+            cmd += ["--user-agent", user_agent]
+        if cookie_header:
+            cmd += ["--add-header", f"Cookie: {cookie_header}"]
+        elif browser:
             cmd += ["--cookies-from-browser", browser]
         cmd.append(url)
 

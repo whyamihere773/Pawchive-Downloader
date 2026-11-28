@@ -50,7 +50,7 @@ def _parse_retry_after_seconds(raw_header: Any, default_s: float = 15.0) -> Tupl
 def _pawchive_user_agent() -> str:
     global _CACHED_PAWCHIVE_UA
     if _CACHED_PAWCHIVE_UA is None:
-        ver = "1.4.5"
+        ver = "1.4.6"
         try:
             from services.update_service import get_local_version_info
             v = str((get_local_version_info() or {}).get("version") or "").strip().lstrip("v")
@@ -111,20 +111,49 @@ class DownloaderHttpNegotiatorMixin:
             req_headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
             req_headers["Referer"] = "https://cum.st/"
             req_headers["Accept"] = "*/*"
+        elif "patreon.com" in u_low or "patreonusercontent.com" in u_low or getattr(task, "service", "") == "patreon":
+            from core.providers import user_agent_for_url
+            req_headers["User-Agent"] = user_agent_for_url("https://www.patreon.com/") or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
+            req_headers["Referer"] = "https://www.patreon.com/"
+            req_headers["Origin"] = "https://www.patreon.com"
+            req_headers["Accept"] = "*/*"
+        elif "fanbox.cc" in u_low or "pximg.net" in u_low or getattr(task, "service", "") == "fanbox":
+            from core.providers import user_agent_for_url
+            req_headers["User-Agent"] = user_agent_for_url("https://www.fanbox.cc/") or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
+            req_headers["Referer"] = "https://www.fanbox.cc/"
+            req_headers["Origin"] = "https://www.fanbox.cc"
+            req_headers["Accept"] = "*/*"
+        elif (
+            "subscribestar.adult" in u_low
+            or getattr(task, "service", "") == "subscribestar_adult"
+            or (getattr(task, "service", "") == "subscribestar" and "subscribestar.adult" in str(getattr(task, "post_url", "") or "").lower())
+        ):
+            from core.providers import user_agent_for_url
+            req_headers["User-Agent"] = user_agent_for_url("https://subscribestar.adult/") or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
+            req_headers["Referer"] = "https://subscribestar.adult/"
+            req_headers["Accept"] = "*/*"
+        elif "subscribestar.com" in u_low or getattr(task, "service", "") == "subscribestar":
+            from core.providers import user_agent_for_url
+            req_headers["User-Agent"] = user_agent_for_url("https://www.subscribestar.com/") or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
+            req_headers["Referer"] = "https://www.subscribestar.com/"
+            req_headers["Accept"] = "*/*"
         else:
             req_headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
             req_headers["Referer"] = "https://kemono.cr/"
             req_headers["Accept"] = "*/*"
 
-        # The login cookie only goes to the archive site it belongs to
+        # The login cookie only goes to the site it belongs to
         _mod = sys.modules.get("core.downloader")
         _pfh = getattr(_mod, "provider_for_host", provider_for_host) if _mod is not None else provider_for_host
-        if _pfh(attempt_url):
+        matched_prov = _pfh(attempt_url)
+        if matched_prov:
             site_cookie = cookie_for_url(attempt_url, self._clean_cookie)
             if site_cookie:
                 req_headers["Cookie"] = site_cookie
             else:
-                req_headers.update(_CONTACT_HEADERS)
+                from core.providers import is_direct_provider
+                if not is_direct_provider(matched_prov):
+                    req_headers.update(_CONTACT_HEADERS)
 
         return req_headers
 
@@ -156,6 +185,7 @@ class DownloaderHttpNegotiatorMixin:
         saw_429 = False
         saw_404 = False
         saw_403 = False
+        saw_expired_pawchive_temp = False
         last_error_status = 0
         last_retry_after = ""
 
@@ -175,6 +205,23 @@ class DownloaderHttpNegotiatorMixin:
                 early_pause = self._wait_if_globally_paused(task)
                 if early_pause is not None:
                     return None, mode, existing_size, req_headers, early_pause
+
+                # Proactively refresh expired Pawchive signed temporary URLs (?e=<ts> in the past)
+                # before sending a doomed HTTP GET (common on resumed/long-running queues).
+                if (
+                    re.search(r"\bt\d+\.pawchive\.pw\b", attempt_url, re.IGNORECASE)
+                    and hasattr(self, "_is_pawchive_temp_url_expired")
+                    and self._is_pawchive_temp_url_expired(attempt_url)
+                ):
+                    proactive_url = self._refresh_pawchive_temp_url(task, expired_url=attempt_url)
+                    if proactive_url and proactive_url != attempt_url:
+                        logger.info(
+                            f"✨ Proactively refreshed expired temporary download URL for {task.filename}",
+                            category="downloader",
+                        )
+                        attempt_url = proactive_url
+                        task.url = proactive_url
+
                 if attempt_url not in task._tried_urls:
                     task._tried_urls.append(attempt_url)
 
@@ -187,12 +234,47 @@ class DownloaderHttpNegotiatorMixin:
                     if self._cancel_event.is_set() or self.is_batch_cancelled(task):
                         return None, mode, existing_size, req_headers, (False, "Cancelled")
                     return None, mode, existing_size, req_headers, (False, "Batch paused by user")
+
+                # Direct-platform governor pacing & auth-expired circuit breaker
+                direct_gov = None
+                direct_prov_id = ""
+                try:
+                    from core.providers import is_direct_provider
+                    task_svc = str(getattr(task, "service", "") or "").lower()
+                    task_purl = str(getattr(task, "post_url", "") or "").lower()
+                    if is_direct_provider(attempt_host):
+                        from core.rate_governor_registry import rate_governor_registry
+                        direct_gov = rate_governor_registry.get_for_host(attempt_host)
+                        direct_prov_id = getattr(direct_gov, "provider_id", "") or ""
+                    elif is_direct_provider(task_svc):
+                        from core.rate_governor_registry import rate_governor_registry
+                        direct_prov_id = (
+                            "subscribestar_adult"
+                            if (task_svc == "subscribestar" and "subscribestar.adult" in task_purl)
+                            else task_svc
+                        )
+                        direct_gov = rate_governor_registry.get(direct_prov_id)
+                    if direct_gov is not None:
+                        if hasattr(direct_gov, "is_auth_expired"):
+                            is_exp, exp_reason = direct_gov.is_auth_expired()
+                            if is_exp:
+                                return None, mode, existing_size, req_headers, (False, exp_reason)
+                        wait_d = direct_gov.reserve_pace_slot(attempt_host, respect_cooldown=True)
+                        if wait_d > 0.0:
+                            early_d = self._sleep_interruptible(task, wait_d)
+                            if early_d is not None:
+                                return None, mode, existing_size, req_headers, early_d
+                except Exception:
+                    direct_gov = None
+
                 early_pause = self._wait_if_globally_paused(task)
                 if early_pause is not None:
                     return None, mode, existing_size, req_headers, early_pause
                 try:
                     if "pawchive.pw" in attempt_host and getattr(self, "pawchive_governor", None) is not None:
                         self.pawchive_governor.record_request_sent(attempt_host)
+                    elif direct_gov is not None:
+                        direct_gov.record_request_sent(attempt_host)
                     t_req_start = time.monotonic()
                     resp = session.get(attempt_url, stream=True, timeout=stream_timeout, headers=req_headers)
                     ttfb_s = max(0.0, time.monotonic() - t_req_start)
@@ -201,25 +283,70 @@ class DownloaderHttpNegotiatorMixin:
                         if "pawchive" in u_low:
                             self._note_pawchive_ttfb(attempt_host, ttfb_s)
                             self._on_pawchive_request_succeeded(attempt_host)
+                        elif direct_gov is not None:
+                            direct_gov.on_request_succeeded(attempt_host)
                         break
-                    elif resp.status_code in (403, 404) and re.search(r"\bt\d+\.pawchive\.pw\b", attempt_url):
+                    elif resp.status_code == 401 and direct_gov is not None and hasattr(direct_gov, "trip_auth_expired"):
+                        reason_401 = f"{getattr(direct_gov, 'display_name', 'Platform')} session expired (HTTP 401) — please sign in again."
+                        direct_gov.trip_auth_expired(reason_401)
+                        resp.close()
+                        resp = None
+                        return None, mode, existing_size, req_headers, (False, reason_401)
+                    elif resp.status_code == 429 and direct_gov is not None:
+                        ra_s, _ = _parse_retry_after_seconds(resp.headers.get("Retry-After"), default_s=20.0)
+                        direct_gov.on_429(attempt_host, retry_after_s=ra_s)
+                    elif resp.status_code == 403 and (
+                        "patreonusercontent.com" in u_low
+                        or ("cloudfront.net" in u_low and direct_prov_id in ("subscribestar", "subscribestar_adult"))
+                    ):
+                        # Refresh expired signed direct-platform CDN URL lazily on 403
+                        refresh_pid = "patreon" if "patreonusercontent.com" in u_low else direct_prov_id
+                        try:
+                            from services.direct_providers import direct_provider_registry
+                            p_prov = direct_provider_registry.get(refresh_pid)
+                            fresh_p = p_prov.refresh_expiring_media_url(task) if (p_prov and hasattr(p_prov, "refresh_expiring_media_url")) else None
+                            if fresh_p and fresh_p != attempt_url:
+                                resp.close()
+                                logger.info(f"✨ Refreshed expired {p_prov.display_name} media URL for {task.filename}", category="downloader")
+                                task.url = fresh_p
+                                retry_h = self._build_request_headers(task, fresh_p, range_headers)
+                                r_p = session.get(fresh_p, stream=True, timeout=stream_timeout, headers=retry_h)
+                                if r_p.status_code in (200, 206, 416):
+                                    resp = r_p
+                                    req_headers = retry_h
+                                    if direct_gov is not None:
+                                        direct_gov.on_request_succeeded(extract_url_host(fresh_p))
+                                    break
+                                r_p.close()
+                        except Exception:
+                            pass
+                    elif resp.status_code in (403, 404) and re.search(r"\bt\d+\.pawchive\.pw\b", attempt_url, re.IGNORECASE):
                         # Pawchive temporary oversized download URLs are signed (?e=...&s=...) and expire over time.
-                        # Re-resolve the post page to get a fresh signed URL if available.
+                        # Re-resolve via cached post API to get a fresh signed URL if available.
                         last_error_status = resp.status_code
                         if resp.status_code == 404:
                             saw_404 = True
                         else:
                             saw_403 = True
-                        fresh_url = self._refresh_pawchive_temp_url(task)
+                            saw_expired_pawchive_temp = True
+                        pawchive_404_urls.add(attempt_url)
+                        fresh_url = self._refresh_pawchive_temp_url(task, expired_url=attempt_url)
                         if fresh_url and fresh_url != attempt_url:
                             logger.info(f"✨ Refreshed expired temporary download URL for {task.filename}", category="downloader")
                             task.url = fresh_url
                             attempt_url = fresh_url
+                            retry_headers = self._build_request_headers(task, fresh_url, range_headers)
+                            retry_host = extract_url_host(fresh_url)
                             resp.close()
                             try:
-                                retry_resp = session.get(fresh_url, stream=True, timeout=stream_timeout, headers=req_headers)
+                                if "pawchive.pw" in retry_host and getattr(self, "pawchive_governor", None) is not None:
+                                    self.pawchive_governor.record_request_sent(retry_host)
+                                retry_resp = session.get(fresh_url, stream=True, timeout=stream_timeout, headers=retry_headers)
                                 if retry_resp.status_code in (200, 206, 416):
                                     resp = retry_resp
+                                    req_headers = retry_headers
+                                    if "pawchive" in fresh_url.lower():
+                                        self._on_pawchive_request_succeeded(retry_host)
                                     break
                                 else:
                                     retry_resp.close()
@@ -417,8 +544,15 @@ class DownloaderHttpNegotiatorMixin:
                 return None, mode, existing_size, req_headers, (False, f"429_RATE_LIMIT (Retry-After: {last_retry_after or '15'}s)")
             if saw_403 and not saw_404:
                 task.http_status = 403
-                msg = "403 Forbidden — content locked (membership tier access required)"
-                logger.error(f"  ✖ {task.filename}: {msg}", category="file", details=self._task_context(task))
+                if saw_expired_pawchive_temp:
+                    msg = (
+                        "Temporary Pawchive download link expired (HTTP 403) — "
+                        "the temporary file is no longer hosted on Pawchive's temp storage"
+                    )
+                    logger.warning(f"  ✖ {task.filename}: {msg}", category="file", details=self._task_context(task))
+                else:
+                    msg = "403 Forbidden — content locked (membership tier access required)"
+                    logger.error(f"  ✖ {task.filename}: {msg}", category="file", details=self._task_context(task))
                 return None, mode, existing_size, req_headers, (False, msg)
             if saw_404:
                 task.http_status = 404

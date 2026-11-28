@@ -60,7 +60,7 @@ Rectangle {
                 onClicked: {
                     if (!paginationBar.view.bBridge) return
                     if (paginationBar.view.hasSelectedCreator) {
-                        var stepPrev = paginationBar.view.bBridge.pageSize || 50
+                        var stepPrev = paginationBar.view.bBridge.creatorPostsPageSize || paginationBar.view.bBridge.pageSize || 50
                         paginationBar.view.bBridge.loadCreatorPosts(Math.max(0, paginationBar.view.bBridge.creatorPostsOffset - stepPrev), paginationBar.view.creatorPostSearchText)
                     } else {
                         paginationBar.view.bBridge.prevPage()
@@ -108,7 +108,7 @@ Rectangle {
                 onClicked: {
                     if (!paginationBar.view.bBridge) return
                     if (paginationBar.view.hasSelectedCreator) {
-                        var stepNext = paginationBar.view.bBridge.pageSize || 50
+                        var stepNext = paginationBar.view.bBridge.creatorPostsPageSize || paginationBar.view.bBridge.pageSize || 50
                         paginationBar.view.bBridge.loadCreatorPosts(paginationBar.view.bBridge.creatorPostsOffset + stepNext, paginationBar.view.creatorPostSearchText)
                     } else {
                         paginationBar.view.bBridge.nextPage()

@@ -316,6 +316,20 @@ CardSection {
                             width: cardInnerCol.width
                             spacing: 6
 
+                            // In-App Native Sign-In Window (Direct Platforms: Patreon, Fanbox, SubscribeStar)
+                            StyledButton {
+                                text: modelData.is_logged_in ? tr("btn_relogin_web", "Sign In Again") : tr("btn_signin_app", "Sign In")
+                                iconText: "🔐"
+                                variant: modelData.is_logged_in ? "outline" : "primary"
+                                Layout.preferredHeight: 26
+                                visible: Boolean(modelData.supports_web_login) && !modelData.is_disabled
+                                onClicked: {
+                                    cardEditor.visible = false
+                                    loginDrawer.visible = false
+                                    if (accountsSection.view.bridge) accountsSection.view.bridge.openProviderWebLogin(modelData.id)
+                                }
+                            }
+
                             // Direct Username/Password Login
                             StyledButton {
                                 text: modelData.is_logged_in ? tr("btn_relogin", "Re-login") : tr("btn_login_account", "Log In")
@@ -345,7 +359,7 @@ CardSection {
                             StyledButton {
                                 text: tr("btn_paste_cookie", "Paste Cookie")
                                 iconText: "🍪"
-                                variant: (!modelData.supports_credentials_login && !modelData.is_logged_in) ? "primary" : "outline"
+                                variant: (!modelData.supports_credentials_login && !modelData.supports_web_login && !modelData.is_logged_in) ? "primary" : "outline"
                                 Layout.preferredHeight: 26
                                 visible: !modelData.is_disabled
                                 onClicked: {

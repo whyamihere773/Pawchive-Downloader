@@ -107,6 +107,11 @@ class KemonoDownloader(
         self.max_workers = max_workers
         self.archive_manager = archive_manager
         self.pawchive_governor: PawchiveRateGovernor = rate_governor or PawchiveRateGovernor(persist_path=None)
+        try:
+            from core.rate_governor_registry import rate_governor_registry
+            rate_governor_registry.register_pawchive_governor(self.pawchive_governor)
+        except Exception:
+            pass
         self.ytdlp_manager = YtDlpManager()
 
         self.tasks: List[DownloadTask] = []
@@ -181,6 +186,10 @@ class KemonoDownloader(
         # Verified SHA-256 -> (path, webp_quality_or_none) for zero-HTTP cross-post local copies
         self._verified_hash_lock = threading.Lock()
         self._verified_hash_paths: Dict[str, Tuple[str, Optional[str]]] = {}
+        # Per-post single-flight cache for Pawchive temp-link refresh & preview upgrade
+        self._pawchive_post_refresh_lock = threading.Lock()
+        self._pawchive_post_refresh_cache: Dict[Tuple[str, str, str], Tuple[float, float, Dict[str, Dict[str, str]]]] = {}
+        self._pawchive_post_inflight: Dict[Tuple[str, str, str], threading.Event] = {}
 
         # Smart Learning ETA and speed smoothing telemetry
         self._speed_samples = deque(maxlen=40)

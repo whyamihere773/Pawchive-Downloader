@@ -42,6 +42,10 @@ class ApiContentFetcherMixin:
 
     def fetch_single_post(self, parsed: URLParseResult) -> Optional[Dict[str, Any]]:
         """Fetch a single post (or DM) by ID."""
+        if getattr(parsed, "is_direct_provider", False):
+            from services.direct_providers.fetch_adapter import fetch_direct_single_post
+            return fetch_direct_single_post(parsed, enforce_access_gate=False)
+
         if getattr(parsed, "domain", "") == "coomerfans.com" or getattr(parsed, "provider", "") == "coomerfans":
             from services.coomerfans_client import fetch_single_post as fetch_cf_post
             return fetch_cf_post(parsed)
@@ -136,6 +140,20 @@ class ApiContentFetcherMixin:
         Paginates through user posts from page_start to page_end.
         Emits detailed per-page console logs including post counts, offsets, and timing.
         """
+        if getattr(parsed, "is_direct_provider", False):
+            from services.direct_providers.fetch_adapter import fetch_direct_user_posts
+            return fetch_direct_user_posts(
+                parsed,
+                page_start=page_start,
+                page_end=page_end,
+                progress_callback=progress_callback,
+                cancel_event=cancel_event,
+                date_after=date_after,
+                date_before=date_before,
+                include_locked=True,
+                enforce_access_gate=False,
+            )
+
         if getattr(parsed, "domain", "") == "coomerfans.com" or getattr(parsed, "provider", "") == "coomerfans":
             from services.coomerfans_client import fetch_user_posts as fetch_cf_posts
             return fetch_cf_posts(

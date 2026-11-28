@@ -213,6 +213,10 @@ class ApiListingsProfileMixin:
 
     def fetch_creator_profile(self, parsed: URLParseResult) -> Dict[str, Any]:
         """Fetch creator profile, trying profile endpoints, cross-domain mirrors, HTML page scraping, and post fallback."""
+        if getattr(parsed, "is_direct_provider", False):
+            from services.direct_providers.fetch_adapter import fetch_direct_profile
+            return fetch_direct_profile(parsed)
+
         if getattr(parsed, "domain", "") == "coomerfans.com" or getattr(parsed, "provider", "") == "coomerfans":
             from services.coomerfans_client import fetch_creator_profile as fetch_cf_profile
             return fetch_cf_profile(parsed)
@@ -294,7 +298,9 @@ class ApiListingsProfileMixin:
 
     @staticmethod
     def is_pawchive_temp_expired(fobj: Dict[str, Any]) -> bool:
-        """Returns True if the temporary Pawchive URL or temp_expires has expired."""
+        """Returns True if the temporary Pawchive URL or temp_expires has expired.
+        When a signed URL contains ?e=<unix_ts>, that cryptographic expiry is authoritative over
+        potentially stale temp_expires metadata."""
         if not isinstance(fobj, dict):
             return False
         raw_path = fobj.get("path") if isinstance(fobj.get("path"), str) else ""
@@ -303,15 +309,13 @@ class ApiListingsProfileMixin:
             or fobj.get("temp_url")
             or (raw_path if re.search(r"\bt\d+\.pawchive\.pw\b", raw_path) else "")
         )
-        if temp_u and "?e=" in temp_u:
-            try:
-                m = re.search(r'[?&]e=(\d+)', temp_u)
-                if m:
-                    exp_ts = float(m.group(1))
-                    if time.time() > exp_ts:
-                        return True
-            except Exception:
-                pass
+        if temp_u:
+            m = re.search(r'[?&]e=(\d+)', temp_u)
+            if m:
+                try:
+                    return time.time() > float(m.group(1))
+                except Exception:
+                    pass
         temp_expires = fobj.get("temp_expires")
         if temp_expires:
             try:
@@ -349,6 +353,9 @@ class ApiListingsProfileMixin:
         for target in targets:
             temp_u = target.get("temp_download_url") or target.get("temp_url")
             if temp_u and not str(temp_u).split("?")[0].lower().endswith(".m3u8") and not self.is_pawchive_temp_expired(target):
+                orig_p = target.get("path")
+                if orig_p and not str(orig_p).startswith(("http://", "https://")) and not target.get("_orig_path"):
+                    target["_orig_path"] = orig_p
                 target["path"] = temp_u
                 target["is_temporary"] = True
                 target["preview_only"] = False
@@ -391,6 +398,9 @@ class ApiListingsProfileMixin:
             att_name = att.get("name") or ""
             matched_url = temp_map.get(att_name) or lower_map.get(att_name.lower())
             if matched_url:
+                orig_p = att.get("path")
+                if orig_p and not str(orig_p).startswith(("http://", "https://")) and not att.get("_orig_path"):
+                    att["_orig_path"] = orig_p
                 att["path"] = matched_url
                 att["is_temporary"] = True
                 att["preview_only"] = False
@@ -400,6 +410,9 @@ class ApiListingsProfileMixin:
             mf_name = main_f.get("name") or ""
             matched_mf_url = temp_map.get(mf_name) or lower_map.get(mf_name.lower())
             if matched_mf_url:
+                orig_p = main_f.get("path")
+                if orig_p and not str(orig_p).startswith(("http://", "https://")) and not main_f.get("_orig_path"):
+                    main_f["_orig_path"] = orig_p
                 main_f["path"] = matched_mf_url
                 main_f["is_temporary"] = True
                 main_f["preview_only"] = False

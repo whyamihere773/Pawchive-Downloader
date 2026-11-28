@@ -40,6 +40,9 @@ hidden_imports = [
     'PySide6.QtSvg',
     'PySide6.QtMultimedia',
     'PySide6.QtMultimediaWidgets',
+    'PySide6.QtWebEngineCore',
+    'PySide6.QtWebEngineWidgets',
+    'PySide6.QtWebEngineQuick',
 
     # Cryptography (pycryptodome) for Mega.nz AES-CTR decryption
     'Crypto',
@@ -54,6 +57,7 @@ hidden_imports = [
     'gdown',
     'requests',
     'urllib3',
+    'curl_cffi',         # Browser TLS impersonation for direct platforms (Patreon/Fanbox/SubscribeStar)
     'brotli',            # Pawchive replies in Brotli; without it every Pawchive request failed
     'PIL',
     'PIL.Image',

@@ -60,6 +60,13 @@ try:
 except Exception:
     pass
 
+# Initialize QtWebEngine lazily if bundled (must run before QApplication creation for in-app sign-in)
+try:
+    from PySide6.QtWebEngineQuick import QtWebEngineQuick  # noqa: E402
+    QtWebEngineQuick.initialize()
+except Exception:
+    pass
+
 from PySide6.QtWidgets import QApplication  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 from PySide6.QtCore import QUrl, QTimer, QtMsgType, qInstallMessageHandler  # noqa: E402

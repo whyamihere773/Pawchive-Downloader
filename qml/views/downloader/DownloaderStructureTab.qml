@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../../components"
+import "../settings"
 
 ColumnLayout {
     id: subTab2Content
@@ -329,6 +330,16 @@ ColumnLayout {
                 checked: subTab2Content.view.bridge ? subTab2Content.view.bridge.keepDuplicates : false
                 onCheckedChanged: if (subTab2Content.view.bridge) subTab2Content.view.bridge.keepDuplicates = checked
             }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            height: 1
+            color: "#1E293B"
+        }
+
+        SettingsFilenameTemplateCard {
+            view: subTab2Content.view
         }
     }
 

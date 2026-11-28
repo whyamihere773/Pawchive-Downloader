@@ -22,7 +22,7 @@ from core.filter_engine import FilterEngine, FilterOptions, MediaTypes, fit_path
 from core.filter_options import safe_int
 from core.logger import logger
 from core.path_utils import post_id_tag
-from core.providers import is_disabled
+from core.providers import is_direct_provider, is_disabled
 
 
 _MIME_EXT_MAP = {
@@ -84,12 +84,17 @@ class DownloaderTaskBuilderFilesMixin:
             original_url = f"https://cdn.cum.st/media/{norm_path}/{primary_variant}"
             norm_path = f"/{norm_path[:2]}/{norm_path[2:4]}/{norm_path}.{ext}"  # legacy fallback path
         elif norm_path.startswith("http://") or norm_path.startswith("https://"):
-            is_pawchive_temp = bool(re.search(r"\bt\d+\.pawchive\.pw\b", norm_path)) or bool(fobj.get("is_temporary")) or "coomerfans.com" in norm_path
-            if is_pawchive_temp:
-                # Pawchive temporary oversized storage on t1-t4.pawchive.pw uses signed URLs (?e=...&s=...)
-                # Preserve full signed URL with query parameters intact
+            from core.providers import is_direct_provider
+            is_signed_preserve = (
+                bool(re.search(r"\bt\d+\.pawchive\.pw\b", norm_path))
+                or bool(fobj.get("is_temporary"))
+                or "coomerfans.com" in norm_path
+                or bool(post.get("is_direct_provider"))
+                or is_direct_provider(norm_path)
+            )
+            if is_signed_preserve:
+                # Preserve full signed URL with query parameters intact (Pawchive temp, Patreon/Fanbox/SubscribeStar)
                 original_url = norm_path
-                # Clean relative path for deduplication and file_id: /f/<hash>/<filename>
                 path_without_query = norm_path.split("?")[0]
                 clean_part = path_without_query.split("://")[-1].partition("/")[-1]
                 norm_path = f"/{clean_part}" if not clean_part.startswith("/") else clean_part
@@ -153,6 +158,28 @@ class DownloaderTaskBuilderFilesMixin:
     ) -> Tuple[List[str], str]:
         """Build ordered candidate download URLs and adjust filename extension for video thumbnails."""
         candidate_urls: List[str] = []
+        is_direct = (
+            bool(post.get("is_direct_provider"))
+            or is_direct_provider(effective_domain)
+            or is_direct_provider(service)
+            or (bool(original_url) and is_direct_provider(original_url))
+        )
+
+        if is_direct:
+            # Direct authenticated platforms (Patreon, Fanbox, SubscribeStar) serve files from
+            # their own signed CDNs (patreonusercontent.com, downloads.fanbox.cc, cloudfront.net).
+            # NEVER append Kemono `?f=` query params (which invalidate AWS/Patreon signatures)
+            # and NEVER fall back to Kemono/Pawchive archive mirrors.
+            if is_preview_only or options.download_thumbnails_only:
+                direct_thumb = str(fobj.get("thumbnail_url") or fobj.get("thumbnail") or original_url or "").strip()
+                if direct_thumb:
+                    candidate_urls.append(direct_thumb)
+                _, orig_ext = os.path.splitext(sanitized_name.lower())
+                if orig_ext in MediaTypes.VIDEO_EXTS:
+                    sanitized_name = f"{os.path.splitext(sanitized_name)[0]}.jpg"
+            elif original_url:
+                candidate_urls.append(original_url)
+            return candidate_urls, sanitized_name
 
         if is_preview_only or options.download_thumbnails_only:
             # When download_thumbnails_only is enabled or an attachment is preview-only / unimported,
@@ -555,7 +582,19 @@ class DownloaderTaskBuilderFilesMixin:
                 extra_cum_variants=extra_cum_variants,
             )
 
-            file_url = candidate_urls[0] if candidate_urls else f"https://file.pawchive.pw/data{clean_rel}?f={_fq(sanitized_name)}"
+            is_direct_post = (
+                bool(post.get("is_direct_provider"))
+                or is_direct_provider(domain)
+                or is_direct_provider(service)
+                or (bool(original_url) and is_direct_provider(original_url))
+            )
+            file_url = (
+                candidate_urls[0]
+                if candidate_urls
+                else (original_url or "" if is_direct_post else f"https://file.pawchive.pw/data{clean_rel}?f={_fq(sanitized_name)}")
+            )
+            if not file_url:
+                continue
             target_dest_dir = _get_dest_folder(sanitized_name)
             target_path = fit_path_for_windows(os.path.join(target_dest_dir, sanitized_name))
             file_id = f"{post_id}_{clean_rel}"
@@ -674,7 +713,8 @@ class DownloaderTaskBuilderFilesMixin:
                 batch_id=batch_id,
                 post_url=task_post_url,
                 post_date=date_str,
-                user_id=user_id or post_user
+                user_id=user_id or post_user,
+                is_ytdlp=bool(fobj.get("is_ytdlp", False)),
             )
             task.options = options
             task.fallback_urls = candidate_urls[1:]

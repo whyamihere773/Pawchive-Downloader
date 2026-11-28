@@ -146,6 +146,11 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
         self._selected_post = {}
         self._creator_posts_offset = 0
         self._creator_posts_query = ""
+        if self._browser_mode == "local":
+            self._creator_posts_page_size = 50
+        else:
+            prov = browser_registry.get_provider(str(creator_map.get("provider_id") or self._active_provider))
+            self._creator_posts_page_size = int(prov.capabilities().page_size) if prov else 50
         self._reset_new_posts_state()
         self.filterStateChanged.emit()
         self.selectedCreatorChanged.emit()
@@ -239,6 +244,10 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
         self._creator_posts_offset = max(0, int(offset or 0))
         self._creator_posts_query = (query or "").strip()
 
+        self._cancel_event.set()
+        self._cancel_event = threading.Event()
+        cancel = self._cancel_event
+
         self._req_gen += 1
         gen = self._req_gen
         fav_gen = self._fav_toggle_gen
@@ -254,9 +263,9 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
         q = self._creator_posts_query
 
         def _worker():
+            page_sz = 50
             try:
                 fav_keys = None
-                disk_summary = None
                 if mode == "local":
                     posts, total = self._local_library.list_local_creator_posts(
                         creator_key=str(creator.get("key") or ""),
@@ -273,7 +282,7 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
                     if not prov:
                         annotated, total, has_more, err = [], 0, False, "Provider not found"
                     else:
-                        page_sz = prov.capabilities().page_size
+                        page_sz = max(1, int(prov.capabilities().page_size or 50))
                         if section == "dms":
                             res = prov.list_creator_dms(
                                 service=str(creator.get("service") or ""),
@@ -282,6 +291,7 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
                                 query=q,
                                 offset=off,
                                 limit=page_sz,
+                                cancel_event=cancel,
                             )
                         else:
                             res = prov.list_creator_posts(
@@ -291,6 +301,7 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
                                 query=q,
                                 offset=off,
                                 limit=page_sz,
+                                cancel_event=cancel,
                             )
                         if off == 0 and getattr(prov.capabilities(), "supports_favorites", False):
                             try:
@@ -298,48 +309,16 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
                             except Exception:
                                 fav_keys = None
                         annotated = self._annotate_items(res.items)
-                        # Online Mode: when the creator exists on disk, annotate each post as
-                        # "complete" (green), "partial" (yellow), or "none" (not on disk)
-                        disk_index = None
-                        disk_summary = None
-                        try:
-                            disk_index = self._local_library.get_creator_post_disk_index(
-                                str(creator.get("service") or ""),
-                                str(creator.get("creator_id") or ""),
-                                str(creator.get("name") or ""),
-                            )
-                        except Exception as dex:
-                            logger.debug(f"[BrowserBridge] Post disk status scan skipped: {dex}", category="archive")
-                        if disk_index and disk_index.get("creator_on_disk"):
-                            cnt_complete = 0
-                            cnt_partial = 0
-                            cnt_missing = 0
-                            for p_item in annotated:
-                                info = LocalLibraryService.evaluate_online_post_disk_status(p_item, disk_index)
-                                p_item.update(info)
-                                st = info.get("disk_status")
-                                if st == "complete":
-                                    cnt_complete += 1
-                                elif st == "partial":
-                                    cnt_partial += 1
-                                else:
-                                    cnt_missing += 1
-                            disk_summary = {
-                                "is_on_disk": True,
-                                "local_drives": list(disk_index.get("local_drives") or []),
-                                "page_disk_complete": cnt_complete,
-                                "page_disk_partial": cnt_partial,
-                                "page_disk_missing": cnt_missing,
-                            }
                         total = res.total
                         has_more = res.has_more
                         err = res.error
             except Exception as e:
-                annotated, total, has_more, err, fav_keys, disk_summary = [], 0, False, str(e), None, None
+                annotated, total, has_more, err, fav_keys = [], 0, False, str(e), None
 
             def _deliver():
                 if gen != self._req_gen:
                     return
+                self._creator_posts_page_size = page_sz
                 if self._selected_creator:
                     sel_key = str(self._selected_creator.get("key") or "")
                     if sel_key and sel_key == str(creator.get("key") or ""):
@@ -349,12 +328,9 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
                             cid_k = str(self._selected_creator.get("creator_id") or "").strip()
                             updates["is_favorited"] = (svc_k, cid_k) in fav_keys
                         if mode != "local":
-                            if disk_summary is not None:
-                                updates.update(disk_summary)
-                            else:
-                                updates["page_disk_complete"] = 0
-                                updates["page_disk_partial"] = 0
-                                updates["page_disk_missing"] = 0
+                            updates["page_disk_complete"] = 0
+                            updates["page_disk_partial"] = 0
+                            updates["page_disk_missing"] = 0
                         if updates:
                             self._selected_creator = {**self._selected_creator, **updates}
                 self._posts_model.set_creators(annotated)
@@ -366,6 +342,63 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
                 self._status_text = err if err else f"Loaded {len(annotated)} of {total:,} {unit}"
                 self.selectedCreatorChanged.emit()
                 self.loadingStateChanged.emit()
+
+                # Online Mode: apply local disk completion badges asynchronously so the post grid renders immediately
+                if mode != "local" and annotated:
+                    base_items = [dict(it) for it in annotated]
+
+                    def _disk_badge_worker():
+                        if gen != self._req_gen:
+                            return
+                        try:
+                            disk_index = self._local_library.get_creator_post_disk_index(
+                                str(creator.get("service") or ""),
+                                str(creator.get("creator_id") or ""),
+                                str(creator.get("name") or ""),
+                            )
+                        except Exception as dex:
+                            logger.debug(f"[BrowserBridge] Post disk status scan skipped: {dex}", category="archive")
+                            return
+                        if gen != self._req_gen or not disk_index or not disk_index.get("creator_on_disk"):
+                            return
+                        cnt_complete = 0
+                        cnt_partial = 0
+                        cnt_missing = 0
+                        patched = []
+                        for p_item in base_items:
+                            copy = dict(p_item)
+                            info = LocalLibraryService.evaluate_online_post_disk_status(copy, disk_index)
+                            copy.update(info)
+                            st = info.get("disk_status")
+                            if st == "complete":
+                                cnt_complete += 1
+                            elif st == "partial":
+                                cnt_partial += 1
+                            else:
+                                cnt_missing += 1
+                            patched.append(copy)
+                        disk_summary = {
+                            "is_on_disk": True,
+                            "local_drives": list(disk_index.get("local_drives") or []),
+                            "page_disk_complete": cnt_complete,
+                            "page_disk_partial": cnt_partial,
+                            "page_disk_missing": cnt_missing,
+                        }
+
+                        def _apply_badges():
+                            if gen != self._req_gen:
+                                return
+                            # Re-sync mark state in case user marked an item while disk scan ran
+                            for item in patched:
+                                item["is_marked"] = self._mark_manager.has_key(item.get("key", ""))
+                            self._posts_model.set_creators(patched)
+                            if self._selected_creator and str(self._selected_creator.get("key") or "") == str(creator.get("key") or ""):
+                                self._selected_creator = {**self._selected_creator, **disk_summary}
+                                self.selectedCreatorChanged.emit()
+
+                        self._callOnGui.emit(_apply_badges)
+
+                    threading.Thread(target=_disk_badge_worker, daemon=True, name="BrowserDiskBadgeWorker").start()
 
             self._callOnGui.emit(_deliver)
 
@@ -379,6 +412,9 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
         self.selectedPostChanged.emit()
 
         if self._browser_mode == "online" and not self._selected_post.get("content_full"):
+            # Skip redundant detail fetch on locked direct-platform posts (already have lock reason + preview)
+            if self._selected_post.get("is_direct_platform") and self._selected_post.get("is_locked"):
+                return
             prov = browser_registry.get_provider(str(post_map.get("provider_id") or self._active_provider))
             if prov:
                 svc = str(post_map.get("service") or "")
@@ -397,28 +433,60 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
                             detail = prov.get_post_detail(svc, cid, pid, cname)
                     except TypeError:
                         detail = prov.get_post_detail(svc, cid, pid, cname)
-                    if not detail:
+                    if not detail or not isinstance(detail, dict):
                         return
 
                     def _apply():
                         if self._selected_post.get("key") == key:
-                            detail["is_marked"] = self._mark_manager.has_key(key)
+                            prev = dict(self._selected_post)
+                            merged = dict(prev)
+                            # Merge non-empty detail fields onto the existing card so a partial/empty detail
+                            # response can NEVER blank out title, thumbnail, key, lock state, or attachments
+                            for fk, fv in detail.items():
+                                if fk == "key":
+                                    continue  # always preserve card key for selection/marking stability
+                                if fk == "title":
+                                    t_new = str(fv or "").strip()
+                                    t_old = str(prev.get("title") or "").strip()
+                                    if t_new and (not t_old or not t_new.lower().startswith("post ")):
+                                        merged["title"] = t_new
+                                    continue
+                                if fk == "attachments":
+                                    if fv:
+                                        merged["attachments"] = fv
+                                    continue
+                                if fk in ("thumbnail_url", "creator_name", "published_at", "url", "content_snippet", "content_full", "content_text", "access_label", "access_tooltip"):
+                                    if fv:
+                                        merged[fk] = fv
+                                    continue
+                                if fv is not None and fv != "":
+                                    merged[fk] = fv
+
+                            if not merged.get("content_full"):
+                                merged["content_full"] = (
+                                    merged.get("content_text")
+                                    or merged.get("content_snippet")
+                                    or prev.get("content_snippet")
+                                    or ""
+                                )
+                            merged["key"] = key
+                            merged["is_marked"] = self._mark_manager.has_key(key)
                             # Preserve / refine local disk status when full attachments arrive
-                            prev_status = str(self._selected_post.get("disk_status") or "none")
-                            prev_local = int(self._selected_post.get("local_file_count") or 0)
+                            prev_status = str(prev.get("disk_status") or "none")
+                            prev_local = int(prev.get("local_file_count") or 0)
                             if prev_status in ("complete", "partial"):
-                                full_expected = max(len(detail.get("attachments") or []), int(detail.get("file_count") or 0))
+                                full_expected = max(len(merged.get("attachments") or []), int(merged.get("file_count") or 0))
                                 if full_expected > 0:
                                     refined = "complete" if prev_local >= full_expected else ("partial" if prev_local > 0 else "none")
                                 else:
                                     refined = prev_status
-                                detail["disk_status"] = refined
-                                detail["is_on_disk"] = refined in ("complete", "partial")
-                                detail["local_file_count"] = prev_local
-                                detail["expected_file_count"] = full_expected
-                                detail["local_folder"] = self._selected_post.get("local_folder", "")
-                                detail["local_drives"] = list(self._selected_post.get("local_drives") or [])
-                            self._selected_post = detail
+                                merged["disk_status"] = refined
+                                merged["is_on_disk"] = refined in ("complete", "partial")
+                                merged["local_file_count"] = prev_local
+                                merged["expected_file_count"] = full_expected
+                                merged["local_folder"] = prev.get("local_folder", "")
+                                merged["local_drives"] = list(prev.get("local_drives") or [])
+                            self._selected_post = merged
                             self.selectedPostChanged.emit()
 
                     self._callOnGui.emit(_apply)

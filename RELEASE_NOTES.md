@@ -1,18 +1,33 @@
-### ⚡ Smoother Multi-Hour Pawchive Downloads & Live Footer Guard
+### ✨ Direct Account Downloads (Patreon, Pixiv Fanbox & SubscribeStar)
 
-* **Always-visible Rate Guard in the bottom bar**: Your live Pawchive pace, active connections, and 60-minute download count now stay visible at the bottom of the window across every tab — even when idle. Choose between **Full Length**, **Compact**, **Minimal**, **Tiny Dot**, or **Hidden** styles, hover anytime to inspect every exact unshortened stat, or click the badge to switch modes and reset on the fly.
-* **True state memory across restarts & back-to-back downloads**: Your rolling 60-minute download count, recent rate-limit history, active cooldown timers, and **Quota Cruise** state are now saved on exit and carried across app restarts and consecutive creator queues.
-* **No more stop-and-go cooldown loops on long downloads**: When Pawchive's hourly download allowance tightens after an hour of heavy downloading, the app now settles into a steady **Quota Cruise** pace instead of repeatedly stopping for two-minute waits every couple of minutes. Once your hourly allowance refreshes, speeds automatically ramp back up on their own.
-* **Smarter marathon pacing**: Large multi-hour queues now ease their pace slightly before reaching Pawchive's hourly limit, keeping long creator downloads flowing smoothly from start to finish.
-* **Even load across Pawchive file servers**: Queued posts spread downloads evenly across available Pawchive servers and automatically favor idle servers whenever another server gets busy.
+* **Download directly from your own paid accounts**: Connect your **Patreon**, **Pixiv Fanbox**, **SubscribeStar**, and **SubscribeStar Adult** accounts to browse your subscriptions and followed creators and archive posts you have access to across Quick Download, Select Posts, and the built-in Browser.
+* **Flexible sign-in & cookie import**: Sign in through the built-in login window (with a 1-click option to sign in via your regular browser for Google/Apple logins) or use 1-Click Browser Import and manual cookie paste in **Settings → Accounts**.
+* **Clear tier & access indicators**: Browse any creator freely — free and unlocked posts download normally, while locked or higher-tier posts appear dimmed with a lock explanation showing what tier is required without interfering with your existing download-status colors.
+* **Fast browsing & per-platform protection**: Upcoming pages and previews prefetch quietly in the background for near-instant page flips, each platform uses its own adaptive Rate Guard pacing to protect your account, and downloads share deduplication with your existing archive.
+
+---
+
+### 🔧 Pawchive Temporary Files & Full-Size Downloads
+
+* **Expired temporary links now refresh automatically**: When a long or resumed Pawchive queue reaches temporary links that have expired, the app refreshes them before downloading instead of failing with HTTP 403 errors — even when index prefixes or custom filenames are enabled.
+* **Resumed thumbnails upgrade to full-size automatically**: Queued or resumed Pawchive items that previously fell back to a small preview now check for a live full-size file and download the original instead of saving a thumbnail.
+* **No more duplicate preview thumbnails**: Posts whose cover image and first attachment point to the same temporary file are now combined into a single full-size download instead of also saving a duplicate thumbnail.
+* **Working temporary links are no longer skipped early**: Valid Pawchive temporary downloads are no longer wrongly treated as expired due to outdated expiration timestamps on the post.
 
 ---
 
 ### 🛠️ Fixes
 
-* **New Watchlist creators no longer auto-check on startup**: Newly added or downloaded creators now start with automatic startup update checks turned off by default unless you enable **Auto-check** for them.
-* **Interrupted downloads during rate-limit pauses fixed**: Active file transfers on other workers are no longer cut off mid-download when a rate-limit pause begins.
-* **Faster skipping for missing Pawchive files**: Files that do not exist on Pawchive's servers now fail immediately on the first check instead of waiting and checking the same missing link twice.
+* **Automatic recovery when video downloads drop**: Videos and large files that previously failed with "Connection dropped mid-download" (due to servers dropping connections before sending data) now automatically retry and resume on a fresh connection instead of stopping with an error.
+* **CoomerFans browsing & downloads work again**: CoomerFans recently introduced a browser verification challenge that blocked downloads and prevented images from loading. Creator avatars, post previews, and downloads now all load normally.
+* **Clearer error message for expired temporary links**: If a temporary Pawchive file is genuinely no longer available, the error now clearly explains that the temporary link expired instead of saying content is locked behind a membership tier.
+* **Lighter refresh requests on multi-file posts**: Refreshing expired temporary links now looks up each post once and reuses the result across all files in that post.
+
+---
+
+### ⚙️ UI Improvements
+
+* **File Naming & Subfolders in the main Downloader tab**: **Subfolder per post**, **Date Prefix**, **Index Prefix**, and the full **Filename Formatting Pattern** selector (including Custom Templates & live preview) are now directly accessible on the main **Downloader → Quick Download** tab as well as **Structure & Engine**, so getting post/video titles without subfolders is right in front of you.
 
 ---
 

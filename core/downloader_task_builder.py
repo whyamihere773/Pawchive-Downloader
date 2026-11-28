@@ -112,12 +112,19 @@ class DownloaderTaskBuilderMixin:
 
                     k = self.extract_norm_rel_key(att)
                     if k and k in seen_post_file_keys:
-                        # Upgrade metadata if att has non-preview or better name / server
+                        # Upgrade metadata if att has non-preview, temporary full-size URL, or better name / server
                         idx = seen_post_file_keys[k]
                         existing = files_to_process[idx]
                         if existing.get("preview_only") and not att.get("preview_only"):
                             existing["preview_only"] = False
-                        if att.get("server") and not existing.get("server"):
+                        if att.get("is_temporary") and not existing.get("is_temporary"):
+                            existing["path"] = att.get("path")
+                            existing["is_temporary"] = True
+                            existing["preview_only"] = False
+                            for tk in ("temp_url", "temp_download_url", "temp_expires"):
+                                if att.get(tk):
+                                    existing[tk] = att[tk]
+                        elif att.get("server") and not existing.get("server") and not existing.get("is_temporary"):
                             existing["server"] = att.get("server")
                             if att.get("path"):
                                 existing["path"] = att.get("path")
@@ -375,6 +382,8 @@ class DownloaderTaskBuilderMixin:
                     task_post_url = ""
             elif "coomerfans" in dom_low:
                 task_post_url = f"https://coomerfans.com/p/{post_id}/{post_user}/{service}"
+            elif post.get("is_direct_provider") and post.get("url"):
+                task_post_url = str(post.get("url"))
             elif domain and service and post_user and post_id:
                 task_post_url = f"https://{domain}/{service}/user/{post_user}/{route}/{post_id}"
             elif domain and service and post_id:

@@ -223,12 +223,29 @@ Rectangle {
                     Text {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        text: creatorBanner.view.isLocalMode
-                              ? (Number(creatorBanner.view.bBridge ? creatorBanner.view.bBridge.creatorPostsTotal : 0) + " local posts • " + Number(creatorBanner.view.selectedCreator.local_file_count || 0) + " files on disk (" + creatorBanner.view.formatBytes(creatorBanner.view.selectedCreator.local_size_bytes) + ")")
-                              : (creatorBanner.view.bBridge && creatorBanner.view.bBridge.creatorSection === "dms"
-                                 ? (Number(creatorBanner.view.bBridge.creatorPostsTotal || 0) + " DM(s) available")
-                                 : (Number(creatorBanner.view.bBridge ? creatorBanner.view.bBridge.creatorPostsTotal : 0) + " posts available"
-                                    + (Number(creatorBanner.view.selectedCreator.dm_count || 0) > 0 ? (" • 💬 " + Number(creatorBanner.view.selectedCreator.dm_count || 0) + " DMs") : "")))
+                        text: {
+                            if (creatorBanner.view.isLocalMode) {
+                                return Number(creatorBanner.view.bBridge ? creatorBanner.view.bBridge.creatorPostsTotal : 0) + " local posts • " + Number(creatorBanner.view.selectedCreator.local_file_count || 0) + " files on disk (" + creatorBanner.view.formatBytes(creatorBanner.view.selectedCreator.local_size_bytes) + ")"
+                            }
+                            var baseTxt = (creatorBanner.view.bBridge && creatorBanner.view.bBridge.creatorSection === "dms")
+                                ? (Number(creatorBanner.view.bBridge.creatorPostsTotal || 0) + " DM(s) available")
+                                : (Number(creatorBanner.view.bBridge ? creatorBanner.view.bBridge.creatorPostsTotal : 0) + " posts"
+                                   + (Number(creatorBanner.view.selectedCreator.dm_count || 0) > 0 ? (" • 💬 " + Number(creatorBanner.view.selectedCreator.dm_count || 0) + " DMs") : ""))
+                            if (creatorBanner.view.selectedCreator && creatorBanner.view.selectedCreator.is_direct_platform) {
+                                var rel = String(creatorBanner.view.selectedCreator.viewer_relationship || "")
+                                var tLbl = String(creatorBanner.view.selectedCreator.viewer_tier_label || "")
+                                if (rel === "subscribed") {
+                                    baseTxt += " • Subscribed" + (tLbl ? (" (" + tLbl + ")") : "")
+                                } else if (rel === "following") {
+                                    baseTxt += " • Following (Free)"
+                                } else if (rel === "logged_out") {
+                                    baseTxt += " • Not signed in (Free posts only)"
+                                } else {
+                                    baseTxt += " • Not subscribed (Free posts only)"
+                                }
+                            }
+                            return baseTxt
+                        }
                         font.family: "Segoe UI, sans-serif"
                         font.pixelSize: 11
                         color: "#94A3B8"

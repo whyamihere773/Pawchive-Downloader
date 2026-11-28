@@ -328,6 +328,10 @@ class PostSelectionMixin(AppBridgeSignalsMixin):
 
         has_video = any(pf.get("media_type") == "video" for pf in post_files)
         has_gif = any(pf.get("is_loop") or pf.get("ext") == ".gif" for pf in post_files)
+        is_locked = bool(raw_post.get("is_locked", False))
+        access_state = str(raw_post.get("access_state") or ("locked_login" if is_locked else "free"))
+        access_label = str(raw_post.get("access_label") or ("Locked" if is_locked else ""))
+        access_tooltip = str(raw_post.get("access_tooltip") or "")
 
         return {
             "id": pid,
@@ -336,8 +340,8 @@ class PostSelectionMixin(AppBridgeSignalsMixin):
             "published": published,
             "thumbnail": thumb_url,
             "fileCount": len(post_files),
-            "files": [dict(pf, postedIndex=i) for i, pf in enumerate(post_files)],
-            "selected": True,
+            "files": [dict(pf, postedIndex=i, selected=(not is_locked)) for i, pf in enumerate(post_files)],
+            "selected": (not is_locked),
             "provider_id": prov_id,
             "service": svc,
             "creator_id": cid,
@@ -346,6 +350,11 @@ class PostSelectionMixin(AppBridgeSignalsMixin):
             "is_unimported": post_is_unimported,
             "hasVideo": has_video,
             "hasGif": has_gif,
+            "is_locked": is_locked,
+            "is_downloadable": (not is_locked),
+            "access_state": access_state,
+            "access_label": access_label,
+            "access_tooltip": access_tooltip,
         }
 
     @Slot()

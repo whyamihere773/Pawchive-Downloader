@@ -50,7 +50,9 @@ class BrowserCookieImporter:
         "cum",
         "patreon",
         "fanbox",
-        "fantia"
+        "fantia",
+        "subscribestar.com",
+        "subscribestar.adult",
     ]
 
     TARGET_COOKIE_NAMES = [
@@ -62,14 +64,38 @@ class BrowserCookieImporter:
         "__cf_bm",
         "session_id",
         "p_session",
+        "patreon_device_id",
+        "patreon_locale_code",
         "FANBOXSESSID",
+        "_subscribestar_session",
+        "_personalization_id",
+        "auth_token",
+        "two_factor_auth_token",
         "__ddg1_",
         "__ddg8_",
         "__ddg9_",
         "__ddg10_",
         "a_csrf",
-        "thumbSize"
+        "thumbSize",
+        "bg_trk",
+        "bg_pass",
+        "bg_clearance",
+        "bg_verified"
     ]
+
+    PROVIDER_REQUIRED_COOKIES: Dict[str, tuple] = {
+        "patreon": ("session_id",),
+        "fanbox": ("FANBOXSESSID",),
+        "subscribestar": ("_subscribestar_session", "_personalization_id", "auth_token"),
+        "subscribestar_adult": ("_subscribestar_session", "_personalization_id", "auth_token"),
+    }
+
+    @classmethod
+    def _has_required_cookie(cls, cookies: Dict[str, str], required_names: Optional[tuple]) -> bool:
+        if not required_names:
+            return bool(cookies)
+        lower_keys = {k.lower() for k in (cookies or {}).keys()}
+        return any(r.lower() in lower_keys for r in required_names)
 
     @classmethod
     def get_supported_browsers(cls) -> List[Dict[str, str]]:
@@ -204,11 +230,12 @@ class BrowserCookieImporter:
                 return ""
 
     @classmethod
-    def import_from_chromium(cls, user_data_path: str) -> Dict[str, Any]:
+    def import_from_chromium(cls, user_data_path: str, target_domains: Optional[List[str]] = None) -> Dict[str, Any]:
         """
         Extracts session and target cookies from a Chromium-based browser profile.
         Safely copies DB to tempdir to prevent locking conflicts with running browsers.
         """
+        domains = list(target_domains) if target_domains else list(cls.TARGET_DOMAINS)
         cookies_db_path = None
         # Check standard paths: Default/Network/Cookies or Network/Cookies
         for sub in [
@@ -246,15 +273,16 @@ class BrowserCookieImporter:
             cursor = conn.cursor()
 
             # Query target cookies
-            domain_clauses = " OR ".join(["host_key LIKE ?" for _ in cls.TARGET_DOMAINS])
+            domain_clauses = " OR ".join(["host_key LIKE ?" for _ in domains])
             query = f"SELECT host_key, name, encrypted_value, expires_utc FROM cookies WHERE {domain_clauses}"
-            params = [f"%{d}%" for d in cls.TARGET_DOMAINS]
+            params = [f"%{d}%" for d in domains]
 
             cursor.execute(query, params)
             rows = cursor.fetchall()
 
             for host, name, enc_val, exp_utc in rows:
-                if name in cls.TARGET_COOKIE_NAMES or "session" in name.lower() or "clearance" in name.lower():
+                is_cf_bg = "coomerfans" in (host or "").lower() and name.lower().startswith("bg_")
+                if name in cls.TARGET_COOKIE_NAMES or "session" in name.lower() or "clearance" in name.lower() or is_cf_bg:
                     val = cls._decrypt_chromium_cookie_value(enc_val, master_key)
                     if val:
                         extracted_cookies[name] = val
@@ -307,11 +335,17 @@ class BrowserCookieImporter:
         return result
 
     @classmethod
-    def import_from_firefox(cls, profiles_dir: str) -> Dict[str, Any]:
+    def import_from_firefox(
+        cls,
+        profiles_dir: str,
+        target_domains: Optional[List[str]] = None,
+        required_cookie_names: Optional[tuple] = None,
+    ) -> Dict[str, Any]:
         """
         Extracts cookies from Mozilla Firefox profiles.
         Scans all profile directories sorted by most recently modified first.
         """
+        domains = list(target_domains) if target_domains else list(cls.TARGET_DOMAINS)
         if not os.path.exists(profiles_dir):
             raise FileNotFoundError(f"Firefox profiles directory not found at {profiles_dir}")
 
@@ -354,15 +388,16 @@ class BrowserCookieImporter:
                 conn = sqlite3.connect(temp_db)
                 cursor = conn.cursor()
 
-                domain_clauses = " OR ".join(["host LIKE ?" for _ in cls.TARGET_DOMAINS])
+                domain_clauses = " OR ".join(["host LIKE ?" for _ in domains])
                 query = f"SELECT host, name, value, expiry FROM moz_cookies WHERE {domain_clauses}"
-                params = [f"%{d}%" for d in cls.TARGET_DOMAINS]
+                params = [f"%{d}%" for d in domains]
 
                 cursor.execute(query, params)
                 rows = cursor.fetchall()
 
                 for host, name, val, exp in rows:
-                    if name in cls.TARGET_COOKIE_NAMES or "session" in name.lower() or "clearance" in name.lower():
+                    is_cf_bg = "coomerfans" in (host or "").lower() and name.lower().startswith("bg_")
+                    if name in cls.TARGET_COOKIE_NAMES or "session" in name.lower() or "clearance" in name.lower() or is_cf_bg:
                         if val and cls._is_valid_cookie_value(val) and name not in extracted:
                             extracted[name] = val
                             if exp and exp > 0 and exp < min_expiry:
@@ -374,8 +409,17 @@ class BrowserCookieImporter:
             finally:
                 shutil.rmtree(temp_dir, ignore_errors=True)
 
-            # If active session or clearance cookie was discovered in this profile, finish
-            if "session" in extracted or "FANBOXSESSID" in extracted or "cf_clearance" in extracted:
+            # If the required session cookie (or general session/clearance) was discovered in this profile, finish
+            if required_cookie_names:
+                if cls._has_required_cookie(extracted, required_cookie_names):
+                    break
+            elif (
+                "session" in extracted
+                or "session_id" in extracted
+                or "FANBOXSESSID" in extracted
+                or "_subscribestar_session" in extracted
+                or "cf_clearance" in extracted
+            ):
                 break
 
         cookie_str = "; ".join([f"{k}={v}" for k, v in extracted.items()])
@@ -389,10 +433,30 @@ class BrowserCookieImporter:
         }
 
     @classmethod
-    def import_auto_detect(cls, preferred_browser: Optional[str] = None) -> Dict[str, Any]:
+    def import_for_provider(cls, provider_id: str, preferred_browser: Optional[str] = None) -> Dict[str, Any]:
+        """Import cookies scoped strictly to the specified provider's domain(s) and required session cookie."""
+        from core.auth_direct_providers import cookie_domains_for_provider
+        pid = (provider_id or "").strip().lower()
+        domains = cookie_domains_for_provider(pid)
+        req_cookies = cls.PROVIDER_REQUIRED_COOKIES.get(pid)
+        return cls.import_auto_detect(
+            preferred_browser=preferred_browser,
+            target_domains=domains or None,
+            required_cookie_names=req_cookies,
+        )
+
+    @classmethod
+    def import_auto_detect(
+        cls,
+        preferred_browser: Optional[str] = None,
+        target_domains: Optional[List[str]] = None,
+        required_cookie_names: Optional[tuple] = None,
+    ) -> Dict[str, Any]:
         """
         Auto-detects installed browser and extracts credentials.
         If preferred_browser is specified, targets that specific browser.
+        If target_domains is specified, extracts ONLY cookies matching those host patterns.
+        If required_cookie_names is specified, skips browsers that only hold cf_clearance without a login cookie.
         """
         browsers = cls.get_supported_browsers()
         if not browsers:
@@ -411,9 +475,9 @@ class BrowserCookieImporter:
 
             try:
                 if bid == "firefox":
-                    res = cls.import_from_firefox(path)
+                    res = cls.import_from_firefox(path, target_domains=target_domains, required_cookie_names=required_cookie_names)
                 else:
-                    res = cls.import_from_chromium(path)
+                    res = cls.import_from_chromium(path, target_domains=target_domains)
             except Exception as e:
                 err_msg = str(e)
                 if "used by another process" in err_msg or "locked" in err_msg.lower():
@@ -421,7 +485,15 @@ class BrowserCookieImporter:
                 raise RuntimeError(f"Could not import cookies from {b_name}: {e}")
 
             if not res.get("cookie_string") or res.get("count", 0) == 0:
-                raise RuntimeError(f"No active Kemono/Coomer/Patreon session cookies found in {b_name}. Please make sure you are logged in on {b_name}.")
+                dom_label = ", ".join(target_domains) if target_domains else "Kemono/Coomer/Patreon"
+                raise RuntimeError(f"No active {dom_label} session cookies found in {b_name}. Please make sure you are logged in on {b_name}.")
+            if required_cookie_names and not cls._has_required_cookie(res.get("cookies") or {}, required_cookie_names):
+                found_names = ", ".join(sorted((res.get("cookies") or {}).keys()))
+                req_label = " / ".join(required_cookie_names)
+                raise RuntimeError(
+                    f"{b_name} only had [{found_names}] — missing login cookie ({req_label}). "
+                    f"Sign in on {b_name} (or paste {required_cookie_names[0]} manually)."
+                )
 
             res["browser_name"] = b_name
             res["browser_id"] = bid
@@ -448,11 +520,17 @@ class BrowserCookieImporter:
             path = b["path"]
             try:
                 if bid == "firefox":
-                    res = cls.import_from_firefox(path)
+                    res = cls.import_from_firefox(path, target_domains=target_domains, required_cookie_names=required_cookie_names)
                 else:
-                    res = cls.import_from_chromium(path)
+                    res = cls.import_from_chromium(path, target_domains=target_domains)
 
                 if res.get("cookie_string") and res.get("count", 0) > 0:
+                    if required_cookie_names and not cls._has_required_cookie(res.get("cookies") or {}, required_cookie_names):
+                        found_names = ", ".join(sorted((res.get("cookies") or {}).keys()))
+                        diagnostic_notes.append(
+                            f"{b['name']}: only [{found_names}] (missing {required_cookie_names[0]})"
+                        )
+                        continue
                     res["browser_name"] = b["name"]
                     res["browser_id"] = bid
                     logger.success(
@@ -472,7 +550,7 @@ class BrowserCookieImporter:
                     diagnostic_notes.append(f"{b['name']}: {e}")
 
         summary = "; ".join(diagnostic_notes)
-        raise RuntimeError(f"Could not auto-detect cookies ({summary}). Please select Mozilla Firefox from the dropdown or paste your session cookie manually.")
+        raise RuntimeError(f"Could not auto-detect cookies ({summary}). Please sign in via the in-app window or paste your session cookie manually.")
 
     @classmethod
     def calculate_expiration_info(cls, cookie_string: str, timestamp_expiry: Optional[float] = None) -> Dict[str, Any]:

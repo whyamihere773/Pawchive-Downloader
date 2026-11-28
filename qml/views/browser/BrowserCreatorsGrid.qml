@@ -236,6 +236,28 @@ Item {
                         spacing: 5
 
                         Rectangle {
+                            visible: !creatorsGridPane.view.isLocalMode && !!cData.is_direct_platform && !!cData.viewer_tier_label
+                            height: 20
+                            width: Math.min(cTelemetryFlow.width, dpRelTxt.implicitWidth + 12)
+                            clip: true
+                            radius: 5
+                            color: "#0F172A"
+                            border.color: "#334155"
+                            border.width: 1
+                            Text {
+                                id: dpRelTxt
+                                anchors.centerIn: parent
+                                width: Math.min(implicitWidth, parent.width - 8)
+                                elide: Text.ElideRight
+                                text: String(cData.viewer_tier_label || "")
+                                font.family: "Segoe UI, sans-serif"
+                                font.pixelSize: 10
+                                font.weight: Font.Medium
+                                color: "#CBD5E1"
+                            }
+                        }
+
+                        Rectangle {
                             visible: Number(cData.post_count || 0) > 0
                             height: 20
                             width: Math.min(cTelemetryFlow.width, pCntTxt.implicitWidth + 10)
@@ -609,7 +631,9 @@ Item {
                 }
 
                 Rectangle {
-                    visible: !!(creatorsGridPane.view.bBridge && creatorsGridPane.view.bBridge.activeService === "favorites")
+                    readonly property string curSvc: creatorsGridPane.view.bBridge ? String(creatorsGridPane.view.bBridge.activeService || "") : ""
+                    readonly property bool isDirectTab: !!(creatorsGridPane.view.activeManifest && creatorsGridPane.view.activeManifest.isDirectPlatform) || curSvc === "subscriptions" || curSvc === "following"
+                    visible: curSvc === "favorites" || isDirectTab
                     Layout.preferredHeight: 34
                     implicitWidth: authPromptBackTxt.implicitWidth + 20
                     radius: 7
@@ -619,7 +643,7 @@ Item {
                     Text {
                         id: authPromptBackTxt
                         anchors.centerIn: parent
-                        text: "Browse All Services"
+                        text: parent.isDirectTab ? "Discover Public Creators" : "Browse All Services"
                         font.family: "Segoe UI, sans-serif"
                         font.pixelSize: 12
                         color: "#CBD5E1"
@@ -630,7 +654,11 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: if (creatorsGridPane.view.bBridge) creatorsGridPane.view.bBridge.setServiceFilter("all")
+                        onClicked: {
+                            if (creatorsGridPane.view.bBridge) {
+                                creatorsGridPane.view.bBridge.setServiceFilter(parent.isDirectTab ? "discover" : "all")
+                            }
+                        }
                     }
                 }
             }
