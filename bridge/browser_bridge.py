@@ -125,6 +125,22 @@ class BrowserBridge(
         self._cancel_event = threading.Event()
         self._relocate_cancel = threading.Event()
 
+        # Keep LocalLibraryService cache synchronized whenever downloads, archive rebuilds, or watchlist change
+        if app_bridge is not None:
+            for sig_name in ("archiveUpdated", "archiveRebuildFinished", "watchlistChanged"):
+                sig = getattr(app_bridge, sig_name, None)
+                if sig is not None and hasattr(sig, "connect"):
+                    try:
+                        sig.connect(self._on_local_library_invalidated)
+                    except Exception:
+                        pass
+
+    def _on_local_library_invalidated(self, *_args) -> None:
+        try:
+            self._local_library.invalidate_catalog()
+        except Exception:
+            pass
+
     @Slot(object)
     def _run_on_gui(self, fn):
         try:

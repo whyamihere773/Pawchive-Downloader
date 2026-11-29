@@ -15,6 +15,7 @@ from core.local_library_helpers import (
     _TYPE_SUBFOLDERS,
     _extract_drive_label,
     _normalize_post_title,
+    parse_post_folder_name,
 )
 from core.post_metadata_index import GLOBAL_POST_META_INDEX
 
@@ -54,7 +55,7 @@ class LocalLibraryDiskIndexMixin:
         return matches
 
     def is_creator_on_disk(self, service: str, creator_id: str, creator_name: str = "") -> Tuple[bool, int, List[str]]:
-        matches = self._find_matching_local_creators(service, creator_id, creator_name, ensure_loaded=False)
+        matches = self._find_matching_local_creators(service, creator_id, creator_name, ensure_loaded=True)
         if not matches:
             return False, 0, []
         total_posts = sum(int(m.get("post_count") or 0) for m in matches)
@@ -204,27 +205,24 @@ class LocalLibraryDiskIndexMixin:
                                 att_to_rec[str(att_name).strip().lower()] = r
 
                     post_dir_base = os.path.basename(post_dir)
-                    m_pref = _POST_PREFIX_RE.match(post_dir_base) if post_dir != artist_dir else None
-                    m_num = (
-                        None
-                        if (m_pref or post_dir == artist_dir)
-                        else re.match(r"^(?:post[_\-\s]*)?(\d{4,16})$", post_dir_base, re.IGNORECASE)
+                    parsed_pub, parsed_pid, parsed_title = (
+                        parse_post_folder_name(post_dir_base) if post_dir != artist_dir else ("", "", "")
                     )
                     default_rec = recs[0] if len(recs) == 1 else None
                     default_pid = (
                         str(default_rec.post_id).strip()
                         if (default_rec and getattr(default_rec, "post_id", ""))
-                        else (m_pref.group(2) if m_pref else (m_num.group(1) if m_num else ""))
+                        else parsed_pid
                     )
                     default_title = (
                         str(default_rec.title).strip()
                         if (default_rec and getattr(default_rec, "title", ""))
-                        else (m_pref.group(3) if m_pref else (post_dir_base if post_dir != artist_dir else ""))
+                        else parsed_title
                     )
                     default_pub = (
                         str(default_rec.published)[:10]
                         if (default_rec and getattr(default_rec, "published", ""))
-                        else (m_pref.group(1) if (m_pref and m_pref.group(1)) else "")
+                        else parsed_pub
                     )
 
                     # Text-only post folders that contain post_info.txt still count as present
@@ -328,6 +326,19 @@ class LocalLibraryDiskIndexMixin:
             entry = disk_index["by_date_title"][(pub, ntitle)]
         elif len(ntitle) >= 4 and ntitle in (disk_index.get("by_title") or {}):
             entry = disk_index["by_title"][ntitle]
+        elif len(ntitle) >= 16:
+            # Handle Windows 80-char truncated post folder names matching a longer online title (or vice versa)
+            for (d_pub, d_title), cand in (disk_index.get("by_date_title") or {}).items():
+                if pub and d_pub and d_pub != pub:
+                    continue
+                if len(d_title) >= 16 and (ntitle.startswith(d_title) or d_title.startswith(ntitle)):
+                    entry = cand
+                    break
+            if entry is None:
+                for d_title, cand in (disk_index.get("by_title") or {}).items():
+                    if len(d_title) >= 16 and (ntitle.startswith(d_title) or d_title.startswith(ntitle)):
+                        entry = cand
+                        break
 
         if not entry:
             return {

@@ -161,7 +161,6 @@ class DownloaderTaskBuilderFilesMixin:
         is_direct = (
             bool(post.get("is_direct_provider"))
             or is_direct_provider(effective_domain)
-            or is_direct_provider(service)
             or (bool(original_url) and is_direct_provider(original_url))
         )
 
@@ -513,9 +512,14 @@ class DownloaderTaskBuilderFilesMixin:
                 bool(fobj.get("is_temporary")) or
                 bool(re.search(r"\bt\d+\.pawchive\.pw\b", str(original_url or norm_path or fobj.get("path") or "")))
             )
+            has_assigned_server = bool(
+                not fobj.get("preview_only")
+                and (str(fobj.get("server") or "").strip() or fobj.get("node") is not None)
+            )
             file_is_unimported = bool(
                 (post_is_unimported or is_post_unimported_on_pawchive(post, domain=effective_domain, service=service))
                 and not is_temp_resolved
+                and not has_assigned_server
             )
             is_preview_only = (
                 (bool(fobj.get("preview_only")) or file_is_unimported) and
@@ -584,8 +588,8 @@ class DownloaderTaskBuilderFilesMixin:
 
             is_direct_post = (
                 bool(post.get("is_direct_provider"))
+                or is_direct_provider(effective_domain)
                 or is_direct_provider(domain)
-                or is_direct_provider(service)
                 or (bool(original_url) and is_direct_provider(original_url))
             )
             file_url = (

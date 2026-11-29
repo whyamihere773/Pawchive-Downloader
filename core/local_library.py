@@ -236,6 +236,11 @@ class LocalLibraryService(LocalLibraryDiskIndexMixin, LocalLibraryPostsRelocateM
 
     # ── Fast O(1) Lookup for Online Browser Badges ─────────────────────────────
 
+    def invalidate_catalog(self) -> None:
+        """Mark the cached local creator catalog stale so the next Browser lookup refreshes from disk/DB."""
+        with self._lock:
+            self._last_scan_time = 0.0
+            self._creators_cache.clear()
 
     def refresh_catalog(self, heal_moved_paths: bool = True) -> List[Dict[str, Any]]:
         """
@@ -436,6 +441,72 @@ class LocalLibraryService(LocalLibraryDiskIndexMixin, LocalLibraryPostsRelocateM
                 )
                 dto["archive_key"] = archive_key
                 merged_creators[dto["key"]] = dto
+
+        # 1b. Ensure Watchlist creators whose download folders exist on disk are always indexed
+        #     with their exact (service, user_id, creator_name) — even before download_archive.db has them.
+        if self.watchlist_manager:
+            existing_svc_cid = {
+                (str(v.get("service") or "").lower(), str(v.get("creator_id") or "").lower())
+                for v in merged_creators.values()
+            }
+            for w in list(getattr(self.watchlist_manager, "entries", []) or []):
+                w_svc = (getattr(w, "service", "") or "").strip().lower()
+                w_cid = str(getattr(w, "user_id", "") or "").strip()
+                w_name = (getattr(w, "creator_name", "") or w_cid).strip()
+                if not w_svc or not w_cid or (w_svc, w_cid.lower()) in existing_svc_cid:
+                    continue
+                w_dirs: List[str] = []
+                for wd in [getattr(w, "download_dir", ""), *(getattr(w, "download_dirs", []) or [])]:
+                    if wd and os.path.isdir(wd) and not self.is_path_excluded(wd):
+                        norm_wd = os.path.normpath(wd)
+                        if norm_wd not in w_dirs:
+                            w_dirs.append(norm_wd)
+                if not w_dirs:
+                    continue
+                valid_fc = 0
+                total_sz = 0
+                cover_p = ""
+                drives_s: Set[str] = set()
+                for wd in w_dirs:
+                    claimed_dirs.add(_norm_key(wd))
+                    drv = _extract_drive_label(wd)
+                    if drv:
+                        drives_s.add(drv)
+                    fc, sz = self._quick_count_media(wd)
+                    valid_fc += fc
+                    total_sz += sz
+                    if not cover_p:
+                        cover_p = self._find_first_image(wd)
+                if valid_fc == 0:
+                    continue
+                w_prov = (
+                    "cumst" if w_svc in ("onlyfans", "fansly", "candfans")
+                    else ("coomerfans" if w_svc == "coomerfans" else "pawchive")
+                )
+                w_url = (
+                    normalize_archive_url(getattr(w, "url", ""))
+                    if getattr(w, "url", "")
+                    else canonical_site_url("cum.st" if w_prov == "cumst" else "pawchive.pw", w_svc, w_cid)
+                )
+                w_dto = build_creator_card_dto(
+                    provider_id=w_prov,
+                    service=w_svc,
+                    creator_id=w_cid,
+                    name=w_name,
+                    url=w_url,
+                    avatar_url=_to_thumb_url(cover_p),
+                    banner_url=_to_thumb_url(cover_p),
+                    post_count=1,
+                    updated_at=str(getattr(w, "last_post_date", "") or "")[:10],
+                    is_on_disk=True,
+                    local_post_count=1,
+                    local_file_count=valid_fc,
+                    local_size_bytes=total_sz,
+                    local_drives=sorted(drives_s),
+                    local_dirs=w_dirs,
+                )
+                merged_creators[w_dto["key"]] = w_dto
+                existing_svc_cid.add((w_svc, w_cid.lower()))
 
         # 2. Scan remaining unclaimed artist directories across all configured drives
         #    (e.g., folders moved from another PC, or downloaded before archive tracking)

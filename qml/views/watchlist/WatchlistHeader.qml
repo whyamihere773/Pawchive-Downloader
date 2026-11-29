@@ -428,6 +428,91 @@ Rectangle {
             }
         }
 
+        // Rebuild All (Match on-disk folders with online posts & refresh Browser badges)
+        Rectangle {
+            id: rebuildAllBtn
+            readonly property int totalArtists: headerRect.view.bridge && headerRect.view.bridge.watchlistModel ? headerRect.view.bridge.watchlistModel.totalCount : 0
+            visible: totalArtists > 0
+            height: 32
+            implicitWidth: rebuildAllRow.implicitWidth + 14
+            radius: 7
+            color: rebuildAllMouse.pressed ? "#06231D" : (rebuildAllMouse.containsMouse ? "#0C352C" : "#07211B")
+            border.color: headerRect.view.isRebuilding ? "#34D399" : (rebuildAllMouse.containsMouse ? "#10B981" : "#065F46")
+            border.width: 1
+
+            Behavior on color { ColorAnimation { duration: 120 } }
+            Behavior on border.color { ColorAnimation { duration: 120 } }
+            scale: rebuildAllMouse.pressed ? 0.94 : (rebuildAllMouse.containsMouse ? 1.035 : 1.0)
+            transformOrigin: Item.Center
+            Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack; easing.overshoot: 1.5 } }
+
+            Row {
+                id: rebuildAllRow
+                anchors.centerIn: parent
+                spacing: 5
+
+                Text {
+                    id: rebuildAllIcon
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: headerRect.view.isRebuilding ? "\u21BB" : "🗂️"
+                    font.pixelSize: headerRect.view.isRebuilding ? 13 : 11
+                    color: "#34D399"
+
+                    RotationAnimator on rotation {
+                        from: 0; to: 360
+                        duration: 900
+                        loops: Animation.Infinite
+                        running: headerRect.view.isRebuilding
+                        onRunningChanged: if (!running) rebuildAllIcon.rotation = 0
+                    }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: {
+                        if (headerRect.view.isRebuilding) {
+                            return headerRect.view.tr("watchlist_rebuilding", "Rebuilding…")
+                                   + (headerRect.view.rebuildTotal > 0 ? "  " + headerRect.view.rebuildDone + " / " + headerRect.view.rebuildTotal : "")
+                        }
+                        if (headerRect.isCompact) {
+                            return headerRect.view.tr("watchlist_rebuild_short", "Rebuild")
+                        }
+                        var isFiltered = (headerRect.view.activeServiceFilter !== "all" || headerRect.view.searchText !== "")
+                        if (isFiltered) {
+                            var count = (headerRect.view.bridge && headerRect.view.bridge.watchlistModel) ? headerRect.view.bridge.watchlistModel.count : 0
+                            return headerRect.view.tr("watchlist_rebuild_filtered", "Rebuild Filtered") + " (" + count + ")"
+                        }
+                        return headerRect.view.tr("watchlist_rebuild_all", "Rebuild All")
+                    }
+                    font.family: "Segoe UI, sans-serif"
+                    font.pixelSize: 11
+                    font.weight: 600
+                    color: "#6EE7B7"
+                }
+            }
+
+            MouseArea {
+                id: rebuildAllMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                ToolTip.visible: containsMouse
+                ToolTip.delay: 250
+                ToolTip.text: {
+                    if (headerRect.view.isRebuilding) {
+                        var cur = headerRect.view.rebuildCurrentName
+                        return (cur ? ("Rebuilding " + cur + " — click to stop") : "Click to stop rebuilding")
+                    }
+                    return headerRect.view.tr("watchlist_rebuild_all_tip", "Scan each creator's folder on disk, match files against their online posts, and refresh Archive & Browser on-disk badges")
+                }
+                onClicked: {
+                    if (headerRect.view.bridge) {
+                        var isFiltered = (headerRect.view.activeServiceFilter !== "all" || headerRect.view.searchText !== "")
+                        headerRect.view.bridge.rebuildAllWatchlist(isFiltered)
+                    }
+                }
+            }
+        }
+
         // Check All button
         Rectangle {
             id: checkAllBtn

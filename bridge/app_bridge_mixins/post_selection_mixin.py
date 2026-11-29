@@ -269,7 +269,10 @@ class PostSelectionMixin(AppBridgeSignalsMixin):
                 fallback_post_id=pid,
             )
 
-        if "has_full" in raw_post:
+        if "pawchive" in (domain or "").lower():
+            from core.downloader_models import is_post_unimported_on_pawchive
+            post_is_unimported = is_post_unimported_on_pawchive(raw_post, domain=domain, service=svc)
+        elif "has_full" in raw_post:
             post_is_unimported = raw_post.get("has_full") is False
         elif raw_post.get("is_unimported") is not None:
             post_is_unimported = bool(raw_post.get("is_unimported"))

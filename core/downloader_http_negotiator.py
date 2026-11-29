@@ -50,7 +50,7 @@ def _parse_retry_after_seconds(raw_header: Any, default_s: float = 15.0) -> Tupl
 def _pawchive_user_agent() -> str:
     global _CACHED_PAWCHIVE_UA
     if _CACHED_PAWCHIVE_UA is None:
-        ver = "1.4.6"
+        ver = "1.4.7"
         try:
             from services.update_service import get_local_version_info
             v = str((get_local_version_info() or {}).get("version") or "").strip().lstrip("v")
@@ -111,13 +111,13 @@ class DownloaderHttpNegotiatorMixin:
             req_headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
             req_headers["Referer"] = "https://cum.st/"
             req_headers["Accept"] = "*/*"
-        elif "patreon.com" in u_low or "patreonusercontent.com" in u_low or getattr(task, "service", "") == "patreon":
+        elif "patreon.com" in u_low or "patreonusercontent.com" in u_low or ("patreon.com" in str(getattr(task, "post_url", "") or "").lower()):
             from core.providers import user_agent_for_url
             req_headers["User-Agent"] = user_agent_for_url("https://www.patreon.com/") or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
             req_headers["Referer"] = "https://www.patreon.com/"
             req_headers["Origin"] = "https://www.patreon.com"
             req_headers["Accept"] = "*/*"
-        elif "fanbox.cc" in u_low or "pximg.net" in u_low or getattr(task, "service", "") == "fanbox":
+        elif "fanbox.cc" in u_low or "pximg.net" in u_low or ("fanbox.cc" in str(getattr(task, "post_url", "") or "").lower()):
             from core.providers import user_agent_for_url
             req_headers["User-Agent"] = user_agent_for_url("https://www.fanbox.cc/") or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
             req_headers["Referer"] = "https://www.fanbox.cc/"
@@ -125,14 +125,13 @@ class DownloaderHttpNegotiatorMixin:
             req_headers["Accept"] = "*/*"
         elif (
             "subscribestar.adult" in u_low
-            or getattr(task, "service", "") == "subscribestar_adult"
-            or (getattr(task, "service", "") == "subscribestar" and "subscribestar.adult" in str(getattr(task, "post_url", "") or "").lower())
+            or "subscribestar.adult" in str(getattr(task, "post_url", "") or "").lower()
         ):
             from core.providers import user_agent_for_url
             req_headers["User-Agent"] = user_agent_for_url("https://subscribestar.adult/") or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
             req_headers["Referer"] = "https://subscribestar.adult/"
             req_headers["Accept"] = "*/*"
-        elif "subscribestar.com" in u_low or getattr(task, "service", "") == "subscribestar":
+        elif "subscribestar.com" in u_low or "subscribestar.com" in str(getattr(task, "post_url", "") or "").lower():
             from core.providers import user_agent_for_url
             req_headers["User-Agent"] = user_agent_for_url("https://www.subscribestar.com/") or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
             req_headers["Referer"] = "https://www.subscribestar.com/"
@@ -239,21 +238,16 @@ class DownloaderHttpNegotiatorMixin:
                 direct_gov = None
                 direct_prov_id = ""
                 try:
-                    from core.providers import is_direct_provider
-                    task_svc = str(getattr(task, "service", "") or "").lower()
+                    from core.providers import is_direct_provider, provider_for_host as _pfh_dir
                     task_purl = str(getattr(task, "post_url", "") or "").lower()
                     if is_direct_provider(attempt_host):
                         from core.rate_governor_registry import rate_governor_registry
                         direct_gov = rate_governor_registry.get_for_host(attempt_host)
                         direct_prov_id = getattr(direct_gov, "provider_id", "") or ""
-                    elif is_direct_provider(task_svc):
+                    elif task_purl and is_direct_provider(task_purl):
                         from core.rate_governor_registry import rate_governor_registry
-                        direct_prov_id = (
-                            "subscribestar_adult"
-                            if (task_svc == "subscribestar" and "subscribestar.adult" in task_purl)
-                            else task_svc
-                        )
-                        direct_gov = rate_governor_registry.get(direct_prov_id)
+                        direct_prov_id = _pfh_dir(task_purl)
+                        direct_gov = rate_governor_registry.get(direct_prov_id) if direct_prov_id else None
                     if direct_gov is not None:
                         if hasattr(direct_gov, "is_auth_expired"):
                             is_exp, exp_reason = direct_gov.is_auth_expired()

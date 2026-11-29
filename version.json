@@ -1,8 +1,8 @@
 {
-    "version": "1.4.6",
+    "version": "1.4.7",
     "commit": "",
     "short_commit": "",
-    "date": "2026-11-28",
+    "date": "2026-11-29",
     "channel": "release",
     "history": [
         {
@@ -239,6 +239,11 @@
             "version": "1.4.6",
             "date": "2026-11-28",
             "notes": "Added direct authenticated account support for Patreon, Pixiv Fanbox, SubscribeStar, and SubscribeStar Adult across Quick Download, Select Posts, and the built-in Browser (with native in-app sign-in, 1-click browser cookie import, monochrome tier/access indicators, per-platform adaptive Rate Guard, shared archive deduplication, and background next-page prefetching); automatic recovery for mid-download stream drops; automatic refresh and full-size upgrades for expired Pawchive temporary links; CoomerFans Browser no longer prompts for login; and File Naming & Subfolder controls directly in Quick Download."
+        },
+        {
+            "version": "1.4.7",
+            "date": "2026-11-29",
+            "notes": "Hotfix for Pawchive permanent archives (.zip, .7z, .rar, .apk, .exe) being skipped on Patreon, Fanbox, and SubscribeStar creators and on mixed temporary + permanent Pawchive posts; removed double rate-limiting on Pawchive downloads; added per-creator and Rebuild All disk-to-posts matching buttons to Watchlist; and restored Pawchive Browser on-disk green/yellow color coding including cold-start creator highlights, live cache invalidation, and [YYYY-MM-DD] / truncated folder matching."
         }
     ]
 }

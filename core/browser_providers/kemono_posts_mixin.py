@@ -79,7 +79,12 @@ class KemonoCatalogPostsMixin:
             )
 
         tags = FilterEngine.normalize_tags(raw.get("tags"))
-        is_unimported = (raw.get("has_full") is False) or bool(raw.get("is_unimported"))
+        from core.downloader_models import is_post_unimported_on_pawchive
+        is_unimported = (
+            is_post_unimported_on_pawchive(raw, domain=self.base_domain, service=svc)
+            if "pawchive" in (self.base_domain or "").lower()
+            else ((raw.get("has_full") is False) or bool(raw.get("is_unimported")))
+        )
         return build_post_card_dto(
             provider_id=self.provider_id,
             service=svc,

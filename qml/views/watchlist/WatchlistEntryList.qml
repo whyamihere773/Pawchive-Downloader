@@ -40,6 +40,7 @@ SmoothListView {
 
         readonly property string artistKey: artistUserId + "_" + artistService
         readonly property bool isArtistChecking: !!(watchListView.view.checkingArtists[artistKey])
+        readonly property bool isArtistRebuilding: !!(watchListView.view.rebuildingArtists[artistKey])
         readonly property bool isExpanded: !!watchListView.view.expandedArtists[artistKey]
 
         // Date editing state
@@ -537,6 +538,68 @@ SmoothListView {
                         ToolTip.text: watchListView.view.tr("watchlist_check_artist_tip", "Check only this artist for new posts")
                         onClicked: {
                             if (watchListView.view.bridge) watchListView.view.bridge.checkWatchlistArtist(entryCard.artistUserId, entryCard.artistService)
+                        }
+                    }
+                }
+
+                // Rebuild Single Artist (Match Disk Folder <-> Online Posts)
+                Rectangle {
+                    objectName: "watchlistRebuildArtistBtn"
+                    height: 28
+                    implicitWidth: rebuildArtistRow.implicitWidth + 20
+                    radius: 6
+                    opacity: entryCard.artistDownloadDirs.length > 0 ? 1.0 : 0.45
+                    color: rebuildArtistMouse.containsMouse ? "#0C352C" : "#07211B"
+                    border.color: entryCard.isArtistRebuilding ? "#34D399" : (rebuildArtistMouse.containsMouse ? "#10B981" : "#065F46")
+                    border.width: 1
+                    Behavior on color { ColorAnimation { duration: 100 } }
+                    Behavior on border.color { ColorAnimation { duration: 100 } }
+                    scale: rebuildArtistMouse.pressed ? 0.94 : (rebuildArtistMouse.containsMouse ? 1.04 : 1.0)
+                    transformOrigin: Item.Center
+                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack; easing.overshoot: 1.5 } }
+
+                    Row {
+                        id: rebuildArtistRow
+                        anchors.centerIn: parent
+                        spacing: 5
+                        Text {
+                            id: rebuildArtistIcon
+                            text: entryCard.isArtistRebuilding ? "\u21BB" : "🗂️"
+                            font.pixelSize: entryCard.isArtistRebuilding ? 12 : 10
+                            color: "#34D399"
+                            anchors.verticalCenter: parent.verticalCenter
+                            RotationAnimator on rotation {
+                                from: 0; to: 360
+                                duration: 800
+                                loops: Animation.Infinite
+                                running: entryCard.isArtistRebuilding
+                                onRunningChanged: if (!running) rebuildArtistIcon.rotation = 0
+                            }
+                        }
+                        Text {
+                            text: entryCard.isArtistRebuilding
+                                  ? watchListView.view.tr("watchlist_rebuilding", "Rebuilding…")
+                                  : watchListView.view.tr("watchlist_rebuild_artist", "Rebuild")
+                            font.family: "Segoe UI, sans-serif"
+                            font.pixelSize: 11
+                            font.weight: 600
+                            color: entryCard.isArtistRebuilding ? "#A7F3D0" : "#6EE7B7"
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+                    MouseArea {
+                        id: rebuildArtistMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        enabled: !entryCard.isArtistRebuilding && !watchListView.view.isRebuilding && entryCard.artistDownloadDirs.length > 0
+                        ToolTip.visible: containsMouse
+                        ToolTip.delay: 250
+                        ToolTip.text: entryCard.artistDownloadDirs.length > 0
+                            ? watchListView.view.tr("watchlist_rebuild_artist_tip", "Scan this creator's folder on disk, match files with online posts, and update Archive & Browser on-disk indicators")
+                            : watchListView.view.tr("watchlist_rebuild_no_folder_tip", "No download folder configured for this creator yet")
+                        onClicked: {
+                            if (watchListView.view.bridge) watchListView.view.bridge.rebuildWatchlistArtist(entryCard.artistUserId, entryCard.artistService)
                         }
                     }
                 }

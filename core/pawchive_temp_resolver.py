@@ -349,7 +349,7 @@ class PawchiveTempResolverMixin:
                         item_path
                         and not item.get("preview_only")
                         and not item.get("deferred")
-                        and post_has_full is not False
+                        and (post_has_full is not False or bool(str(item.get("server") or "").strip() or item.get("node") is not None))
                     ):
                         srv = str(item.get("server") or post_obj.get("server") or "").strip().rstrip("/")
                         if not srv and item.get("node") is not None:

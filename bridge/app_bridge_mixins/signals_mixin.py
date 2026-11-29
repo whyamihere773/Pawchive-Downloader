@@ -142,6 +142,11 @@ class AppBridgeSignalsMixin:
     watchlistCheckProgress    = Signal(int, int)  # (artists checked, artists in this check)
     watchlistArtistChecking   = Signal(str, str, bool) # (userId, service, isChecking)
     watchlistArtistChecked    = Signal(str, str, int)  # (userId, service, newPostCount)
+    watchlistRebuildStarted   = Signal()
+    watchlistRebuildProgress  = Signal(int, int, str)  # (done, total, currentCreatorName)
+    watchlistRebuildFinished  = Signal(str)            # human-readable summary message
+    watchlistArtistRebuilding = Signal(str, str, bool) # (userId, service, isRebuilding)
+    watchlistArtistRebuilt    = Signal(str, str, str)  # (userId, service, summaryMessage)
     watchlistApplyGlobalSettingsChanged = Signal()
     watchlistCheckOnStartupChanged = Signal()
     watchlistFolderChangeRequested = Signal(str, str, str, str, str, int, str)

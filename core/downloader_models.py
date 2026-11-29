@@ -55,9 +55,29 @@ _PERMANENT_ERRORS = (
 )
 
 
+def has_pawchive_full_file(fobj: Any) -> bool:
+    """True when an individual Pawchive file/attachment dict carries a full-size source
+    (either a live t1-t4 temporary URL or an assigned n1-n4 storage server/node without preview_only)."""
+    if not isinstance(fobj, dict):
+        return False
+    if bool(fobj.get("is_temporary")) or bool(fobj.get("temp_url")) or bool(fobj.get("temp_download_url")):
+        return True
+    raw_p = str(fobj.get("path") or "")
+    if re.search(r"\bt\d+\.pawchive\.pw\b", raw_p, re.IGNORECASE):
+        return True
+    if fobj.get("preview_only"):
+        return False
+    return bool(str(fobj.get("server") or "").strip() or fobj.get("node") is not None)
+
+
 def is_post_unimported_on_pawchive(post: Dict[str, Any], domain: str = "", service: str = "") -> bool:
     """True when Pawchive only holds metadata/previews for this post and has not imported its
-    full-size files onto its storage nodes (and no upstream fallback mirror is enabled)."""
+    full-size files onto its storage nodes (and no upstream fallback mirror is enabled).
+
+    Note: Pawchive sets post-level `has_full: False` on mixed posts that contain both permanent
+    (`server: https://nX.pawchive.pw`) and temporary (`temp_url: https://tX.pawchive.pw`) files.
+    When every media item on the post already carries a full-size source, the post is NOT unimported.
+    """
     if not isinstance(post, dict):
         return False
     dom = str(domain or post.get("domain") or "").lower()
@@ -69,7 +89,17 @@ def is_post_unimported_on_pawchive(post: Dict[str, Any], domain: str = "", servi
     if not is_disabled(mirror_host):
         return False
     if "has_full" in post:
-        return post.get("has_full") is False
+        if post.get("has_full") is not False:
+            return False
+        items = []
+        if isinstance(post.get("file"), dict) and (post["file"].get("path") or post["file"].get("temp_url")):
+            items.append(post["file"])
+        for a in (post.get("attachments") or []):
+            if isinstance(a, dict) and (a.get("path") or a.get("temp_url") or a.get("temp_download_url")):
+                items.append(a)
+        if items and all(has_pawchive_full_file(it) for it in items):
+            return False
+        return True
     if post.get("is_unimported") is not None:
         return bool(post.get("is_unimported"))
     return orig in ("kemono", "coomer") and str(post.get("preview_state") or "").lower() == "pending"
