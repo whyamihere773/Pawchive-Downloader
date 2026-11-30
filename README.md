@@ -32,6 +32,14 @@
   <em>(Portable — no Python or command-line setup required! Just extract and run <code>Pawchive Downloader.exe</code> on Windows or <code>./pawchive</code> on Linux)</em>
 </p>
 
+<p align="center">
+  <a href="https://ko-fi.com/whyamihere773">
+    <img src="https://img.shields.io/badge/Support%20on%20Ko--fi-Buy%20Me%20a%20Coffee-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" height="40" alt="Support on Ko-fi">
+  </a>
+  <br>
+  <sub>Pawchive Downloader is 100% free &amp; open-source — if it saves you time, a coffee is always appreciated ☕</sub>
+</p>
+
 > 💬 **Need Help, Support, or Want to Chat?**  
 > If you run into any issues, have suggestions, or need further help, you can communicate directly with me on our **[Discord Server](https://discord.gg/YBrKkzVq8)**!
 
