@@ -329,7 +329,7 @@ class CumstBrowserProvider(BaseBrowserProvider):
         self, cookie: str, query: str, offset: int, page_limit: int
     ) -> BrowserPageResult:
         page_num = max(1, (max(0, int(offset or 0)) // page_limit) + 1)
-        url = f"https://{self.base_domain}/account/bookmarks/creators/__data.json?page={page_num}"
+        url = f"https://{self.base_domain}/account/bookmarks/creators/__data.json?cpage={page_num}"
         headers = {
             **self._request_headers(url),
             "Cookie": cookie,
@@ -344,8 +344,8 @@ class CumstBrowserProvider(BaseBrowserProvider):
             raw_json = resp.json()
             if isinstance(raw_json, dict) and raw_json.get("type") == "redirect":
                 return BrowserPageResult(error="Log in to cum.st to view your favorited creators.", auth_required=True)
-            from core.api_client import KemonoAPIClient
-            parsed_raw, parsed_total = KemonoAPIClient._parse_cumst_bookmarks(raw_json, fav_type="artist")
+            from core.api_client import KemonoApiClient
+            parsed_raw, parsed_total = KemonoApiClient._parse_cumst_bookmarks(raw_json, fav_type="artist")
             clean_q = (query or "").strip().lower()
             items = []
             for raw in parsed_raw:

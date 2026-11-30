@@ -1,8 +1,8 @@
 {
-    "version": "1.4.7",
+    "version": "1.4.8",
     "commit": "",
     "short_commit": "",
-    "date": "2026-11-29",
+    "date": "2026-11-30",
     "channel": "release",
     "history": [
         {
@@ -244,6 +244,11 @@
             "version": "1.4.7",
             "date": "2026-11-29",
             "notes": "Hotfix for Pawchive permanent archives (.zip, .7z, .rar, .apk, .exe) being skipped on Patreon, Fanbox, and SubscribeStar creators and on mixed temporary + permanent Pawchive posts; removed double rate-limiting on Pawchive downloads; added per-creator and Rebuild All disk-to-posts matching buttons to Watchlist; and restored Pawchive Browser on-disk green/yellow color coding including cold-start creator highlights, live cache invalidation, and [YYYY-MM-DD] / truncated folder matching."
+        },
+        {
+            "version": "1.4.8",
+            "date": "2026-11-30",
+            "notes": "Fixed cum.st favorites pagination stopping after 50 creators or posts (#53) by using cum.st's native bookmarks pagination and correct cpage/ppage fallback parameters, plus clearer expired-session handling."
         }
     ]
 }

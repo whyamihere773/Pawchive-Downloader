@@ -402,6 +402,7 @@ class KemonoApiClient(ApiListingsProfileMixin, ApiContentFetcherMixin):
 
         is_pawchive = "pawchive" in domain.lower()
         is_cumst = "cum.st" in domain.lower() or "cumst" in domain.lower()
+        cumst_use_svelte = False
 
         while current_page <= page_end:
             if cancel_event and cancel_event.is_set():
@@ -409,8 +410,14 @@ class KemonoApiClient(ApiListingsProfileMixin, ApiContentFetcherMixin):
                 break
 
             if is_cumst:
-                endpoint = "creators" if fav_type == "artist" else "posts"
-                url = f"https://cum.st/account/bookmarks/{endpoint}/__data.json?page={current_page}"
+                if cumst_use_svelte:
+                    if fav_type == "artist":
+                        url = f"https://cum.st/account/bookmarks/creators/__data.json?cpage={current_page}"
+                    else:
+                        url = f"https://cum.st/account/bookmarks/posts/__data.json?ppage={current_page}"
+                else:
+                    api_ep = "creators" if fav_type == "artist" else "posts"
+                    url = f"https://cum.st/api/v1/{api_ep}?scope=bookmarks&o={offset}&n={page_size}"
             elif is_pawchive:
                 url = f"https://{domain}/favorites?type={fav_type}&o={offset}"
             else:
@@ -442,6 +449,14 @@ class KemonoApiClient(ApiListingsProfileMixin, ApiContentFetcherMixin):
                 )
                 break
 
+            if is_cumst and not cumst_use_svelte and resp.status_code in (400, 404):
+                logger.debug(
+                    f"cum.st REST bookmarks returned HTTP {resp.status_code}; falling back to SvelteKit bookmarks pagination.",
+                    category="api",
+                )
+                cumst_use_svelte = True
+                continue
+
             if resp.status_code != 200:
                 logger.warning(f"Favorites returned HTTP {resp.status_code}, stopping.", category="api")
                 break
@@ -449,11 +464,55 @@ class KemonoApiClient(ApiListingsProfileMixin, ApiContentFetcherMixin):
             items: List[Dict[str, Any]] = []
             cumst_total: Optional[int] = None
 
-            # cum.st SvelteKit JSON parsing
+            # cum.st REST API (preferred) or SvelteKit JSON fallback parsing
             if is_cumst:
                 try:
                     raw_data = resp.json()
-                    items, cumst_total = self._parse_cumst_bookmarks(raw_data, fav_type=fav_type)
+                    if isinstance(raw_data, dict) and raw_data.get("type") == "redirect":
+                        logger.error(
+                            "cum.st redirected bookmarks request to login — session cookie expired. "
+                            "Please log in again in Settings → Accounts & Logins.",
+                            category="api",
+                        )
+                        break
+                    if not cumst_use_svelte and isinstance(raw_data, dict) and ("creators" in raw_data or "posts" in raw_data or "items" in raw_data):
+                        tot_raw = raw_data.get("total")
+                        if isinstance(tot_raw, int):
+                            cumst_total = tot_raw
+                        if fav_type == "artist":
+                            for c_obj in (raw_data.get("creators") or []):
+                                if not isinstance(c_obj, dict):
+                                    continue
+                                uid = str(c_obj.get("id") or "").strip()
+                                svc = str(c_obj.get("service") or "").strip().lower()
+                                name = c_obj.get("displayName") or c_obj.get("name") or uid
+                                if uid and svc:
+                                    items.append({
+                                        "id": uid,
+                                        "service": svc,
+                                        "name": name,
+                                        "avatar": f"https://img.cum.st/creator/{svc}/{uid}/avatar.webp",
+                                        "domain": "cum.st",
+                                        "postCount": c_obj.get("postCount", 0),
+                                        "imageCount": c_obj.get("imageCount", 0),
+                                        "videoCount": c_obj.get("videoCount", 0),
+                                    })
+                        else:
+                            for p_obj in (raw_data.get("posts") or raw_data.get("items") or []):
+                                if not isinstance(p_obj, dict):
+                                    continue
+                                pid = str(p_obj.get("id") or "").strip()
+                                usr = str(p_obj.get("user") or p_obj.get("creatorId") or "").strip()
+                                svc = str(p_obj.get("service") or "").strip().lower()
+                                title = p_obj.get("title") or p_obj.get("captionHtml") or f"Post {pid}"
+                                if pid:
+                                    entry = {"id": pid, "user": usr, "service": svc, "title": title, "domain": "cum.st"}
+                                    for k, v in p_obj.items():
+                                        if k not in entry:
+                                            entry[k] = v
+                                    items.append(entry)
+                    else:
+                        items, cumst_total = self._parse_cumst_bookmarks(raw_data, fav_type=fav_type)
                 except Exception as e:
                     logger.error(f"cum.st favorites parse error: {e}", category="api")
                     break
