@@ -603,7 +603,36 @@ class SettingsPropsMiscMixin(AppBridgeSignalsMixin):
         self.scheduleSaveSettings()
         logger.info("Telegram warning modals reset.", category="telegram")
 
-    # ── Pawchive Two-Layer Rate Guard Properties & Recalibration ──────────────
+    # ── Universal Rate Governor & Legacy Threading Engine Mutual Exclusion ────
+
+    @Property(bool, notify=AppBridgeSignalsMixin.legacyThreadingEnabledChanged)
+    def legacyThreadingEnabled(self) -> bool:
+        return bool(getattr(self, "_legacy_threading_enabled", False))
+
+    @legacyThreadingEnabled.setter
+    def legacyThreadingEnabled(self, val: bool):
+        enabled = bool(val)
+        if bool(getattr(self, "_legacy_threading_enabled", False)) != enabled:
+            self._legacy_threading_enabled = enabled
+            try:
+                from core.rate_governor_registry import rate_governor_registry
+                rate_governor_registry.set_enabled(not enabled)
+            except Exception:
+                pass
+            dl = getattr(self, "downloader", None)
+            if dl is not None:
+                dl.rate_guard_enabled = not enabled
+                if dl.current_options is not None:
+                    dl.current_options.legacy_threading_enabled = enabled
+            logger.info(
+                "⚡ Switched to Legacy Threading Engine (Rate Governor disabled)."
+                if enabled
+                else "🛡️ Rate Guard & Anti-Ban Governor enabled across all sites (Legacy Threading disabled).",
+                category="settings",
+            )
+            self.legacyThreadingEnabledChanged.emit()
+            self.pawchiveRateGuardChanged.emit()
+            self.scheduleSaveSettings()
 
     @Property(str, notify=AppBridgeSignalsMixin.pawchiveRateGuardChanged)
     def pawchiveRateGuardMode(self) -> str:
@@ -618,6 +647,11 @@ class SettingsPropsMiscMixin(AppBridgeSignalsMixin):
             gov = getattr(self, "pawchive_governor", None)
             if gov is not None:
                 gov.configure(mode=norm)
+            try:
+                from core.rate_governor_registry import rate_governor_registry
+                rate_governor_registry.configure(mode=norm)
+            except Exception:
+                pass
             self.pawchiveRateGuardChanged.emit()
             self.scheduleSaveSettings()
 
@@ -633,6 +667,11 @@ class SettingsPropsMiscMixin(AppBridgeSignalsMixin):
             gov = getattr(self, "pawchive_governor", None)
             if gov is not None:
                 gov.configure(manual_rpm=clamped)
+            try:
+                from core.rate_governor_registry import rate_governor_registry
+                rate_governor_registry.configure(manual_rpm=clamped)
+            except Exception:
+                pass
             self.pawchiveRateGuardChanged.emit()
             self.scheduleSaveSettings()
 
@@ -648,6 +687,11 @@ class SettingsPropsMiscMixin(AppBridgeSignalsMixin):
             gov = getattr(self, "pawchive_governor", None)
             if gov is not None:
                 gov.configure(manual_max_streams=clamped)
+            try:
+                from core.rate_governor_registry import rate_governor_registry
+                rate_governor_registry.configure(manual_max_streams=clamped)
+            except Exception:
+                pass
             self.pawchiveRateGuardChanged.emit()
             self.scheduleSaveSettings()
 
@@ -663,6 +707,11 @@ class SettingsPropsMiscMixin(AppBridgeSignalsMixin):
             gov = getattr(self, "pawchive_governor", None)
             if gov is not None:
                 gov.configure(manual_cooldown_s=clamped)
+            try:
+                from core.rate_governor_registry import rate_governor_registry
+                rate_governor_registry.configure(manual_cooldown_s=clamped)
+            except Exception:
+                pass
             self.pawchiveRateGuardChanged.emit()
             self.scheduleSaveSettings()
 
@@ -716,8 +765,13 @@ class SettingsPropsMiscMixin(AppBridgeSignalsMixin):
 
     @Slot(result="QVariantMap")
     def recalibratePawchiveRateGuard(self) -> Dict[str, Any]:
-        """Reset learned Pawchive 429 ceilings and smoothly probe freshly."""
+        """Reset learned 429 ceilings across Pawchive and all site governors and smoothly probe freshly."""
         gov = getattr(self, "pawchive_governor", None)
         snap = gov.recalibrate() if gov is not None else self.pawchiveRateGuardInfo
+        try:
+            from core.rate_governor_registry import rate_governor_registry
+            rate_governor_registry.recalibrate_all()
+        except Exception:
+            pass
         self.pawchiveRateGuardChanged.emit()
         return snap

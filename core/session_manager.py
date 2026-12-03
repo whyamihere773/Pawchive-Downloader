@@ -251,6 +251,7 @@ class SessionManager:
             "pawchive_manual_rpm": 24.0,
             "pawchive_manual_streams": 3,
             "pawchive_manual_cooldown": 40,
+            "legacy_threading_enabled": False,
         }
 
         if os.path.exists(self.settings_file):

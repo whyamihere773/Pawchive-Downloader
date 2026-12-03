@@ -104,6 +104,7 @@ def init_bridge_core_state(self) -> None:
     )
     self.archive_manager.on_repair_finished = self._on_archive_repaired
     self._pawchive_rate_guard_mode = normalize_rate_guard_mode(saved_settings.get("pawchive_rate_guard_mode", "smart"))
+    self._legacy_threading_enabled = bool(saved_settings.get("legacy_threading_enabled", False))
     from core.pawchive_rate_persistence import normalize_rate_guard_footer_style
     self._pawchive_rate_guard_footer_style = normalize_rate_guard_footer_style(
         saved_settings.get("pawchive_rate_guard_footer_style", "micro")
@@ -139,6 +140,19 @@ def init_bridge_core_state(self) -> None:
         manual_max_streams=self._pawchive_manual_streams,
         manual_cooldown_s=self._pawchive_manual_cooldown,
     )
+    try:
+        from core.rate_governor_registry import rate_governor_registry
+        rate_governor_registry.set_enabled(not self._legacy_threading_enabled)
+        rate_governor_registry.configure(
+            data_dir=_cfg_dir if (_cfg_dir and "pawchive_tests_" not in _cfg_dir and "bridge_rebuild_test_" not in _cfg_dir) else None,
+            mode=self._pawchive_rate_guard_mode,
+            manual_rpm=self._pawchive_manual_rpm,
+            manual_max_streams=self._pawchive_manual_streams,
+            manual_cooldown_s=self._pawchive_manual_cooldown,
+            on_state_changed=lambda _pid: self._callOnGui.emit(self.pawchiveRateGuardChanged.emit),
+        )
+    except Exception:
+        pass
     self.downloader = KemonoDownloader(
         known_manager=self.known_manager,
         session_manager=self.session_manager,
@@ -146,6 +160,7 @@ def init_bridge_core_state(self) -> None:
         archive_manager=self.archive_manager,
         rate_governor=self.pawchive_governor,
     )
+    self.downloader.rate_guard_enabled = not self._legacy_threading_enabled
     self.api_client = KemonoApiClient()
 
     # Models

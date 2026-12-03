@@ -16,13 +16,20 @@ from urllib.parse import unquote
 
 import requests
 
+try:
+    from curl_cffi import requests as _curl_requests
+    _HAS_CURL_CFFI = True
+except Exception:
+    _curl_requests = None
+    _HAS_CURL_CFFI = False
+
 from core.logger import logger
 from core.text_utils import clean_text
 
 DEFAULT_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
     ),
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
@@ -30,15 +37,28 @@ DEFAULT_HEADERS = {
 }
 
 
+def _create_http_session():
+    """Return a Chrome-impersonating curl_cffi session when available, falling back to requests."""
+    if _HAS_CURL_CFFI and _curl_requests is not None:
+        try:
+            sess = _curl_requests.Session(impersonate="chrome")
+            sess.headers.update(DEFAULT_HEADERS)
+            return sess
+        except Exception:
+            pass
+    sess = requests.Session()
+    sess.headers.update(DEFAULT_HEADERS)
+    return sess
+
+
 class CoomerFansClient:
     """Client for querying coomerfans.com creator profiles and posts."""
 
-    def __init__(self, timeout: int = 15, cookie: str = ""):
+    def __init__(self, timeout: int = 12, cookie: str = ""):
         self.timeout = timeout
         self._explicit_cookie = (cookie or "").strip()
         self.last_challenge_blocked = False
-        self._session = requests.Session()
-        self._session.headers.update(DEFAULT_HEADERS)
+        self._session = _create_http_session()
         if self._explicit_cookie:
             for item in self._explicit_cookie.split(";"):
                 if "=" in item:
@@ -57,57 +77,14 @@ class CoomerFansClient:
         body_low = (resp.text or "")[:2048].lower()
         return "checking your browser" in body_low or "verifying you are human" in body_low
 
-    def _solve_botguard_challenge(self, resp: requests.Response) -> bool:
-        """
-        Solves the inline BotGuard anti-bot browser challenge automatically.
-        Extracts token, posts the browser environment signature to /__bg/checkbox,
-        and saves bg_clearance cookie into the active session.
-        """
+    def _sync_matched_user_agent(self, url: str) -> None:
         try:
-            tokens = re.findall(r'var token\s*=\s*"([^"]+)"', resp.text or "")
-            if not tokens:
-                return False
-            token = tokens[0]
-            # Realistic pause simulating human interaction before answering challenge
-            time.sleep(1.0)
-            payload = {
-                "token": token,
-                "env": {
-                    "wd": False,
-                    "au": "",
-                    "mv": True,
-                    "dw": 1250,
-                    "tz": "America/New_York",
-                    "lg": "en-US",
-                    "hc": 16,
-                    "dm": 8,
-                    "tp": 0,
-                    "sw": 1920,
-                    "sh": 1080,
-                    "pl": 5,
-                    "pf": "Win32",
-                },
-            }
-            headers = {
-                "Content-Type": "application/json",
-                "Referer": "https://coomerfans.com/",
-                "Origin": "https://coomerfans.com",
-                "Sec-Fetch-Dest": "empty",
-                "Sec-Fetch-Mode": "cors",
-                "Sec-Fetch-Site": "same-origin",
-            }
-            cb_resp = self._session.post(
-                "https://coomerfans.com/__bg/checkbox",
-                json=payload,
-                headers=headers,
-                timeout=self.timeout,
-            )
-            if cb_resp.status_code == 200:
-                logger.info("🛡️ Automatically solved CoomerFans browser verification challenge", category="api")
-                return True
-        except Exception as e:
-            logger.debug(f"Failed to solve CoomerFans challenge: {e}", category="api")
-        return False
+            from core.providers import user_agent_for_url
+            matched_ua = user_agent_for_url(url)
+            if matched_ua:
+                self._session.headers["User-Agent"] = matched_ua
+        except Exception:
+            pass
 
     @staticmethod
     def _normalize_media_url(raw_url: str) -> str:
@@ -120,11 +97,41 @@ class CoomerFansClient:
             return f"https://coomerfans.com{u}"
         return u
 
-    def _sync_cookies_from_runtime(self) -> None:
+    def _sync_cookies_from_runtime(self, eff_cookie: str = "") -> None:
         try:
             from core.providers import COOMERFANS, get_runtime_cookies
+            merged: Dict[str, str] = {}
+            cookies_obj = self._session.cookies
+            if hasattr(cookies_obj, "items"):
+                for k, v in cookies_obj.items():
+                    if k and v:
+                        merged[str(k)] = str(v)
+            else:
+                for c in cookies_obj:
+                    if getattr(c, "name", None) and getattr(c, "value", None):
+                        merged[str(c.name)] = str(c.value)
+
+            changed = False
             for k, v in get_runtime_cookies(COOMERFANS).items():
-                if k and v and self._session.cookies.get(k) != v:
+                if k and v and merged.get(k) != v:
+                    merged[k] = v
+                    changed = True
+
+            if eff_cookie:
+                for item in eff_cookie.split(";"):
+                    if "=" in item:
+                        k, v = item.strip().split("=", 1)
+                        ks, vs = k.strip(), v.strip()
+                        if ks and vs and merged.get(ks) != vs:
+                            merged[ks] = vs
+                            changed = True
+
+            if changed:
+                try:
+                    self._session.cookies.clear()
+                except Exception:
+                    pass
+                for k, v in merged.items():
                     self._session.cookies.set(k, v, domain="coomerfans.com")
         except Exception:
             pass
@@ -132,7 +139,16 @@ class CoomerFansClient:
     def _publish_cookies_to_runtime(self) -> None:
         try:
             from core.providers import COOMERFANS, set_runtime_cookies
-            jar_dict = {c.name: c.value for c in self._session.cookies if c.name and c.value}
+            jar_dict: Dict[str, str] = {}
+            cookies_obj = self._session.cookies
+            if hasattr(cookies_obj, "items"):
+                for k, v in cookies_obj.items():
+                    if k and v:
+                        jar_dict[str(k)] = str(v)
+            else:
+                for c in cookies_obj:
+                    if getattr(c, "name", None) and getattr(c, "value", None):
+                        jar_dict[str(c.name)] = str(c.value)
             if jar_dict:
                 set_runtime_cookies(COOMERFANS, jar_dict)
         except Exception:
@@ -147,46 +163,41 @@ class CoomerFansClient:
         except Exception:
             return ""
 
-    def _fetch_html(self, url: str, timeout: Optional[int] = None) -> str:
+    def _fetch_html(self, url: str, timeout: Optional[int] = None, cancel_event: Optional[threading.Event] = None) -> str:
         t = timeout or self.timeout
         self.last_challenge_blocked = False
-        self._sync_cookies_from_runtime()
         eff_cookie = self._effective_cookie(url)
-        if eff_cookie:
-            for item in eff_cookie.split(";"):
-                if "=" in item:
-                    k, v = item.strip().split("=", 1)
-                    if k.strip():
-                        self._session.cookies.set(k.strip(), v.strip(), domain="coomerfans.com")
+        self._sync_cookies_from_runtime(eff_cookie=eff_cookie)
+        self._sync_matched_user_agent(url)
 
-        for attempt in range(4):
+        for attempt in range(2):
+            if cancel_event and cancel_event.is_set():
+                return ""
             try:
                 resp = self._session.get(url, timeout=t)
-                self._publish_cookies_to_runtime()
                 if self._is_challenge_response(resp):
-                    if self._solve_botguard_challenge(resp):
-                        self._publish_cookies_to_runtime()
-                        # Re-request with newly acquired clearance cookies
-                        continue
                     self.last_challenge_blocked = True
                     logger.warning(
-                        "CoomerFans anti-bot verification challenge could not be resolved automatically "
-                        f"(HTTP {resp.status_code}).",
+                        f"CoomerFans verification challenge required (HTTP {resp.status_code}). "
+                        "Click 'Verify CoomerFans' in the Browser tab to complete verification manually.",
                         category="api",
                     )
                     return ""
                 if resp.status_code == 429:
-                    time.sleep(1.5 * (attempt + 1))
-                    continue
+                    if attempt == 0 and not (cancel_event and cancel_event.is_set()):
+                        time.sleep(1.2)
+                        continue
+                    return ""
                 if resp.status_code == 404:
                     return ""
                 resp.raise_for_status()
+                self._publish_cookies_to_runtime()
                 return resp.text
             except Exception as e:
-                if attempt == 3:
-                    logger.debug(f"Failed to fetch {url} after 4 attempts: {e}", category="api")
+                if attempt >= 1 or (cancel_event and cancel_event.is_set()):
+                    logger.debug(f"Failed to fetch {url}: {e}", category="api")
                     return ""
-                time.sleep(1.0 * (attempt + 1))
+                time.sleep(0.8)
         return ""
 
     def fetch_creator_profile(self, parsed: Any) -> Dict[str, Any]:
@@ -259,7 +270,7 @@ class CoomerFansClient:
             "url": profile_url,
         }
 
-    def fetch_single_post(self, parsed: Any) -> Optional[Dict[str, Any]]:
+    def fetch_single_post(self, parsed: Any, cancel_event: Optional[threading.Event] = None) -> Optional[Dict[str, Any]]:
         """
         Fetches a single post page and extracts all images, videos, title, and date.
         """
@@ -270,7 +281,7 @@ class CoomerFansClient:
             return None
 
         url = f"https://coomerfans.com/p/{post_id}/{user_id}/{service}"
-        content = self._fetch_html(url)
+        content = self._fetch_html(url, cancel_event=cancel_event)
         if not content:
             return None
 
@@ -412,7 +423,7 @@ class CoomerFansClient:
             if progress_callback:
                 progress_callback(page, len(all_posts), None)
 
-            content = self._fetch_html(url)
+            content = self._fetch_html(url, cancel_event=cancel_event)
             if not content:
                 break
 
@@ -543,7 +554,7 @@ class CoomerFansClient:
                 return
 
             url = f"https://coomerfans.com/p/{pid}/{uid}/{svc}"
-            content = self._fetch_html(url)
+            content = self._fetch_html(url, cancel_event=cancel_event)
             if not content:
                 post["_needs_coomerfans_media"] = False
                 return

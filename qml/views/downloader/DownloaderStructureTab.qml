@@ -19,10 +19,13 @@ ColumnLayout {
         entranceOffsetY: subTab2Content.view.tabEntranceOffsetY
         entranceOpacity: subTab2Content.view.tabEntranceOpacity
 
-        Flow {
+        Column {
             width: parent.width
-            Layout.fillWidth: true
-            spacing: 14
+            spacing: 12
+
+            Flow {
+                width: parent.width
+                spacing: 14
 
             StyledCheckBox {
                 text: subTab2Content.view.tr("opt_subfolder_per_post", "Subfolder per post")
@@ -330,26 +333,28 @@ ColumnLayout {
                 checked: subTab2Content.view.bridge ? subTab2Content.view.bridge.keepDuplicates : false
                 onCheckedChanged: if (subTab2Content.view.bridge) subTab2Content.view.bridge.keepDuplicates = checked
             }
-        }
+            }
 
-        Rectangle {
-            Layout.fillWidth: true
-            height: 1
-            color: "#1E293B"
-        }
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: "#1E293B"
+            }
 
-        SettingsFilenameTemplateCard {
-            view: subTab2Content.view
+            SettingsFilenameTemplateCard {
+                width: parent.width
+                view: subTab2Content.view
+            }
         }
     }
 
-    // Card 2.2: Concurrency & Performance Engine
-    DownloaderEngineCard {
+    // Card 2.2: Universal Rate Guard & Anti-Ban Governor (Primary)
+    PawchiveRateGuardCard {
         view: subTab2Content.view
     }
 
-    // Card 2.2b: Pawchive Two-Layer Rate Guard & Persistent Calibration
-    PawchiveRateGuardCard {
+    // Card 2.2b: Legacy Threading Engine (Opt-in fallback; disables Rate Governor when enabled)
+    DownloaderEngineCard {
         view: subTab2Content.view
     }
 

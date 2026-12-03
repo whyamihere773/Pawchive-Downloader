@@ -53,7 +53,8 @@ class DownloaderLoopMixin:
         self._pause_start_time = 0.0
         self._first_byte_time = 0.0
         cpu_cores = max(4, os.cpu_count() or 16)
-        is_locked = getattr(self.current_options or options, "threads_locked", False)
+        rate_guard_active = self._is_rate_guard_active(options)
+        is_locked = getattr(self.current_options or options, "threads_locked", False) if not rate_guard_active else False
         # Adaptive threading tops out at 8: beyond that the file servers rate-limit and the app
         # mostly spends its time on bookkeeping (16 threads made the window stop responding, #24).
         # For Pawchive queues, cap Adaptive Threading at 4 threads to respect Pawchive's ~30 req/10s
@@ -65,7 +66,10 @@ class DownloaderLoopMixin:
             if getattr(t, "status", "") == "pending"
         )
         adaptive_cap = 4 if is_pawchive_queue else 8
-        target_max_workers = min(cpu_cores, adaptive_cap) if (options.adaptive_threading and not is_locked) else max(1, self.max_workers)
+        if rate_guard_active:
+            target_max_workers = min(cpu_cores, max(8, self.max_workers))
+        else:
+            target_max_workers = min(cpu_cores, adaptive_cap) if (options.adaptive_threading and not is_locked) else max(1, self.max_workers)
         last_scale_time = time.time()
         last_checkpoint_time = time.time()
         consecutive_successes = 0
@@ -85,7 +89,13 @@ class DownloaderLoopMixin:
             logger.info("🔒 [Telegram] Concurrency locked strictly to 2 worker threads for MTProto session stability.", category="telegram")
             if self.on_concurrency_throttled:
                 self.on_concurrency_throttled(self.max_workers)
-        # If Adaptive Threading is enabled and threads are not locked, start with 2 worker threads and scale up to CPU core count
+        elif rate_guard_active:
+            self.max_workers = target_max_workers
+            logger.info(
+                f"🛡️ [Rate Governor] Active across all HTTP sites (worker pool capacity: {self.max_workers}; per-site stream caps governed dynamically).",
+                category="downloader",
+            )
+        # If Legacy Adaptive Threading is enabled and threads are not locked, start with 2 worker threads and scale up to CPU core count
         elif options.adaptive_threading and not is_locked:
             self.max_workers = min(2, target_max_workers)
             logger.info(f"⚡ [Adaptive Threading] Active: Starting with {self.max_workers} worker threads (Max CPU limit: {target_max_workers} threads)...", category="adaptive")
@@ -94,7 +104,7 @@ class DownloaderLoopMixin:
         else:
             self._manual_target_workers = max(1, self.max_workers) if not is_locked else None
             lock_label = " (Locked)" if is_locked else ""
-            logger.info(f"Starting download pool with {self.max_workers} worker threads{lock_label}...", category="downloader")
+            logger.info(f"Starting legacy download pool with {self.max_workers} worker threads{lock_label}...", category="downloader")
 
         skip_404_active = (
             getattr(options, "skip_retry_404", False)
@@ -146,8 +156,9 @@ class DownloaderLoopMixin:
                     effective_ceiling = self._learned_stable_ceiling if self._learned_stable_ceiling is not None else target_max_workers
                     active_cd_rem, active_cd_host = self.max_active_cooldown_remaining(now)
 
-                    # 1. Check Adaptive / Manual Recovery Scaling timer
-                    if not is_locked and not is_pure_telegram and (now - last_scale_time >= scale_step_interval):
+                    # 1. Check Legacy Adaptive / Manual Recovery Scaling timer (skipped while Rate Governor manages concurrency)
+                    rate_guard_active = self._is_rate_guard_active(self.current_options or options)
+                    if not rate_guard_active and not is_locked and not is_pure_telegram and (now - last_scale_time >= scale_step_interval):
                         last_scale_time = now
                         if options.adaptive_threading:
                             # Only scale up if no host is currently in rate-limit cooldown
@@ -475,15 +486,18 @@ class DownloaderLoopMixin:
                                 task.status = "pending"
                                 break
 
-                    # Feature 5: Track Adaptive / Pawchive Rate Guard Health State
+                    # Feature 5: Track Adaptive / Universal Rate Governor Health State
                     cd_rem_ui, cd_host_ui = self.max_active_cooldown_remaining(now)
                     probing_ui = self.any_host_probe_needed()
-                    gov_ui = getattr(self, "pawchive_governor", None)
+                    gov_ui = getattr(self, "pawchive_governor", None) if rate_guard_active else None
                     gov_snap = gov_ui.snapshot(now) if (gov_ui is not None and is_pawchive_queue) else None
                     host_suffix = f" [{cd_host_ui.split('.')[0]}]" if cd_host_ui else ""
                     if gov_snap and gov_snap["state"] in ("cooldown", "probing", "recovering", "paused_shield"):
                         self.adaptive_state = "cooldown" if gov_snap["state"] in ("cooldown", "paused_shield") else "scaling"
-                        self.adaptive_status_text = f"Pawchive Guard: {gov_snap['status_text']}"
+                        self.adaptive_status_text = f"Rate Guard: {gov_snap['status_text']}"
+                    elif rate_guard_active and not is_pure_telegram:
+                        self.adaptive_state = "optimal"
+                        self.adaptive_status_text = f"Rate Guard: {gov_snap['status_text']}" if gov_snap else "Rate Guard Active"
                     elif is_locked:
                         if cd_rem_ui > 0.0:
                             self.adaptive_state = "cooldown"
@@ -682,9 +696,29 @@ class DownloaderLoopMixin:
         remaining = list(enumerate(pending_tasks))
         selected: List[DownloadTask] = []
 
-        gov = getattr(self, "pawchive_governor", None)
+        rate_guard_active = self._is_rate_guard_active()
+        gov = getattr(self, "pawchive_governor", None) if rate_guard_active else None
         paw_max_total, paw_max_node = gov.max_concurrent_streams() if gov is not None else (4, 2)
         paw_probing = gov.is_probing() if gov is not None else False
+        site_gov_cache = {}
+        active_by_site_gov: Counter = Counter()
+        if rate_guard_active:
+            try:
+                from core.rate_governor_registry import rate_governor_registry as _rgr
+            except Exception:
+                _rgr = None
+            if _rgr is not None:
+                for t in active_tasks:
+                    th = self._task_primary_host(t)
+                    if th and "pawchive.pw" not in th:
+                        sg = site_gov_cache.get(th)
+                        if th not in site_gov_cache:
+                            sg = _rgr.get_or_create_for_host(th)
+                            site_gov_cache[th] = sg
+                        if sg is not None:
+                            active_by_site_gov[sg.provider_id] += 1
+        else:
+            _rgr = None
         host_seq = getattr(self, "_host_dispatch_seq", None)
         if host_seq is None:
             host_seq = {}
@@ -703,7 +737,8 @@ class DownloaderLoopMixin:
 
                 h = self._task_primary_host(cand)
                 is_paw_shard = bool(h and is_pawchive_storage_host(h))
-                if h and "pawchive.pw" in h:
+                cand_site_gov = None
+                if rate_guard_active and h and "pawchive.pw" in h:
                     if paw_probing and active_pawchive_total >= 1:
                         continue
                     if active_pawchive_total >= paw_max_total:
@@ -711,6 +746,16 @@ class DownloaderLoopMixin:
                     node_cap = gov.max_streams_for_node(h) if gov is not None else paw_max_node
                     if is_paw_shard and active_by_host[h] >= node_cap:
                         continue
+                elif rate_guard_active and h and _rgr is not None and not is_tg:
+                    if h not in site_gov_cache:
+                        site_gov_cache[h] = _rgr.get_or_create_for_host(h)
+                    cand_site_gov = site_gov_cache[h]
+                    if cand_site_gov is not None:
+                        s_max_total, _ = cand_site_gov.max_concurrent_streams()
+                        if cand_site_gov.is_probing() and active_by_site_gov[cand_site_gov.provider_id] >= 1:
+                            continue
+                        if active_by_site_gov[cand_site_gov.provider_id] >= s_max_total:
+                            continue
                 elif h and self.is_host_probe_needed(h) and active_by_host[h] >= 1:
                     continue
 
@@ -743,6 +788,8 @@ class DownloaderLoopMixin:
                 active_by_host[ch_host] += 1
                 if "pawchive.pw" in ch_host:
                     active_pawchive_total += 1
+                elif rate_guard_active and ch_host in site_gov_cache and site_gov_cache[ch_host] is not None:
+                    active_by_site_gov[site_gov_cache[ch_host].provider_id] += 1
                 if is_pawchive_storage_host(ch_host):
                     seq_val = getattr(self, "_dispatch_seq_counter", 0) + 1
                     self._dispatch_seq_counter = seq_val

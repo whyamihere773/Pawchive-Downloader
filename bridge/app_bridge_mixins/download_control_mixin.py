@@ -110,6 +110,7 @@ class DownloadControlMixin(AppBridgeSignalsMixin):
             download_revisions=self._download_revisions,
             adaptive_threading=self._adaptive_threading,
             threads_locked=self._threads_locked,
+            legacy_threading_enabled=getattr(self, "_legacy_threading_enabled", False),
             # Scheduled runs with "Sweep auto-retry pass" retry failed files at the end
             auto_retry_at_end=self._auto_retry_at_end or getattr(self, "_scheduled_sweep_retry", False),
             manga_mode=self._manga_mode,

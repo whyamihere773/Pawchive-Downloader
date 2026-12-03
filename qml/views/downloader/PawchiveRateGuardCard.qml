@@ -9,6 +9,7 @@ CardSection {
     required property var view
 
     readonly property var bridge: guardCard.view ? guardCard.view.bridge : null
+    readonly property bool legacyActive: bridge ? Boolean(bridge.legacyThreadingEnabled) : false
     readonly property var info: (bridge && bridge.pawchiveRateGuardInfo) ? bridge.pawchiveRateGuardInfo : ({})
     readonly property string curMode: bridge ? String(bridge.pawchiveRateGuardMode || "smart") : "smart"
     readonly property string curFooterStyle: bridge ? String(bridge.pawchiveRateGuardFooterStyle || "micro") : "micro"
@@ -17,9 +18,9 @@ CardSection {
     property bool justRecalibrated: false
 
     Layout.fillWidth: true
-    title: guardCard.view.tr("card_pawchive_rate_guard", "Pawchive Rate Guard & Anti-Ban Calibration")
+    title: guardCard.view.tr("card_pawchive_rate_guard", "Rate Guard & Anti-Ban Governor")
     iconText: "🛡️"
-    entranceOffsetY: guardCard.view.tabEntranceOffsetY * 1.35
+    entranceOffsetY: guardCard.view.tabEntranceOffsetY * 1.25
     entranceOpacity: guardCard.view.tabEntranceOpacity
 
     Timer {
@@ -32,11 +33,124 @@ CardSection {
         width: parent.width
         spacing: 11
 
-        // 1. Live Speedometer + Learned Ceiling + Recalibrate Action Row
+        // 0. Disabled Banner when Legacy Threading Engine is active (Spring-animated)
+        Rectangle {
+            id: legacyDisabledBanner
+            Layout.fillWidth: true
+            Layout.preferredHeight: guardCard.legacyActive ? (legacyBannerRow.implicitHeight + 18) : 0
+            visible: opacity > 0.01
+            opacity: guardCard.legacyActive ? 1.0 : 0.0
+            clip: true
+            radius: 8
+            color: "#1F1708"
+            border.color: "#B45309"
+            border.width: 1
+
+            Behavior on Layout.preferredHeight {
+                SpringAnimation { spring: 4.0; damping: 0.36; mass: 0.85; epsilon: 0.5 }
+            }
+            Behavior on opacity { NumberAnimation { duration: 150 } }
+
+            RowLayout {
+                id: legacyBannerRow
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: 10
+                spacing: 10
+
+                Text {
+                    text: "⚠️"
+                    font.pixelSize: 13
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: guardCard.view.tr(
+                        "rate_guard_legacy_banner",
+                        "Rate Governor is disabled while Legacy Threading Engine is active."
+                    )
+                    font.family: "Segoe UI, sans-serif"
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    color: "#FDE68A"
+                    wrapMode: Text.WordWrap
+                }
+                Rectangle {
+                    objectName: "reenableRateGovernorBtn"
+                    height: 26
+                    implicitWidth: reenableTxt.implicitWidth + 18
+                    radius: 6
+                    color: reenableMouse.pressed ? "#064E3B" : (reenableMouse.containsMouse ? "#0D5C46" : "#073B2D")
+                    border.color: reenableMouse.containsMouse ? "#34D399" : "#10B981"
+                    border.width: 1
+                    Springy { hover: reenableMouse.containsMouse; pressed: reenableMouse.pressed }
+
+                    Text {
+                        id: reenableTxt
+                        anchors.centerIn: parent
+                        text: "🛡️ Re-enable Governor"
+                        font.family: "Segoe UI, sans-serif"
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                        color: "#A7F3D0"
+                    }
+                    MouseArea {
+                        id: reenableMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: if (guardCard.bridge) guardCard.bridge.legacyThreadingEnabled = false
+                    }
+                }
+            }
+        }
+
+        // Main Governor Controls Container (dimmed & disabled while Legacy mode is active)
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 11
+            enabled: !guardCard.legacyActive
+            opacity: guardCard.legacyActive ? 0.36 : 1.0
+            Behavior on opacity { NumberAnimation { duration: 180 } }
+
+        // 1. Live Speedometer + All-Sites Badge + Learned Ceiling + Recalibrate Action Row
         Flow {
             width: parent.width
             Layout.fillWidth: true
             spacing: 8
+
+            // All-Sites Coverage Pill
+            Rectangle {
+                height: 28
+                implicitWidth: allSitesRow.implicitWidth + 16
+                radius: 7
+                color: "#0E1C2F"
+                border.color: "#1E3A5F"
+                border.width: 1
+
+                Row {
+                    id: allSitesRow
+                    anchors.centerIn: parent
+                    spacing: 5
+                    Text { text: "🌐"; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter }
+                    Text {
+                        text: "All Sites"
+                        font.family: "Segoe UI, sans-serif"
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        color: "#7DD3FC"
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    ToolTip.visible: containsMouse
+                    ToolTip.delay: 250
+                    ToolTip.text: "Active across Pawchive, cum.st, CoomerFans, Patreon, Fanbox, SubscribeStar, Bunkr, Erome, and all other HTTP sites with isolated per-site calibration profiles. Telegram stays strictly locked to 2 threads."
+                }
+            }
 
             // Live State & RPM Readout Pill
             Rectangle {
@@ -263,83 +377,123 @@ CardSection {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 10
-                spacing: 8
+                anchors.margins: 12
+                spacing: 12
 
                 // Slider 1: Target Requests / Minute
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 10
-                    Text {
-                        text: "Target Pace (files/min):"
-                        font.family: "Segoe UI, sans-serif"
-                        font.pixelSize: 11
-                        color: "#CBD5E1"
+                    spacing: 12
+                    ColumnLayout {
                         Layout.preferredWidth: 155
+                        spacing: 1
+                        Text {
+                            text: "Target Pace"
+                            font.family: "Segoe UI, sans-serif"
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            color: "#E2E8F0"
+                        }
+                        Text {
+                            text: "Files per minute cap"
+                            font.family: "Segoe UI, sans-serif"
+                            font.pixelSize: 9
+                            color: "#64748B"
+                        }
                     }
-                    Slider {
+                    StyledSlider {
                         id: rpmSlider
                         objectName: "pawchiveManualRpmSlider"
                         Layout.fillWidth: true
                         from: 8
                         to: 60
                         stepSize: 1
+                        tickCount: 7
+                        minLabel: "8/min (gentle)"
+                        maxLabel: "60/min (fast)"
+                        accentColor: "#38BDF8"
+                        accentEndColor: "#0284C7"
+                        trackColor: "#0B1526"
+                        trackBorderColor: "#1E3352"
                         value: guardCard.bridge ? guardCard.bridge.pawchiveManualRpm : 24
                         onMoved: if (guardCard.bridge) guardCard.bridge.pawchiveManualRpm = Math.round(value)
                     }
                     Rectangle {
-                        implicitWidth: 68
-                        height: 22
-                        radius: 11
-                        color: "#152238"
-                        border.color: "#38BDF8"
+                        implicitWidth: 74
+                        height: 26
+                        radius: 13
+                        color: "#0C1D33"
+                        border.color: rpmSlider.pressed || rpmSlider.hovered ? "#38BDF8" : "#1E3A5F"
                         border.width: 1
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
+                        scale: rpmSlider.pressed ? 1.07 : 1.0
+                        Behavior on scale { SpringAnimation { spring: 5.0; damping: 0.32; mass: 0.7 } }
                         Text {
                             anchors.centerIn: parent
                             text: Math.round(rpmSlider.value) + "/min"
-                            font.family: "Segoe UI, sans-serif"
-                            font.pixelSize: 10
+                            font.family: "Cascadia Code, Consolas, monospace"
+                            font.pixelSize: 11
                             font.bold: true
                             color: "#7DD3FC"
                         }
                     }
                 }
 
-                // Slider 2: Max Simultaneous Pawchive Streams
+                // Slider 2: Max Simultaneous Streams Per Site
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 10
-                    Text {
-                        text: "Max Pawchive Streams:"
-                        font.family: "Segoe UI, sans-serif"
-                        font.pixelSize: 11
-                        color: "#CBD5E1"
+                    spacing: 12
+                    ColumnLayout {
                         Layout.preferredWidth: 155
+                        spacing: 1
+                        Text {
+                            text: "Max Site Streams"
+                            font.family: "Segoe UI, sans-serif"
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            color: "#E2E8F0"
+                        }
+                        Text {
+                            text: "Concurrent files per site"
+                            font.family: "Segoe UI, sans-serif"
+                            font.pixelSize: 9
+                            color: "#64748B"
+                        }
                     }
-                    Slider {
+                    StyledSlider {
                         id: streamsSlider
                         objectName: "pawchiveManualStreamsSlider"
                         Layout.fillWidth: true
                         from: 1
                         to: 6
                         stepSize: 1
+                        tickCount: 6
+                        minLabel: "1 stream"
+                        maxLabel: "6 streams"
+                        accentColor: "#34D399"
+                        accentEndColor: "#059669"
+                        trackColor: "#0A1C17"
+                        trackBorderColor: "#164336"
                         value: guardCard.bridge ? guardCard.bridge.pawchiveManualStreams : 3
                         onMoved: if (guardCard.bridge) guardCard.bridge.pawchiveManualStreams = Math.round(value)
                     }
                     Rectangle {
-                        implicitWidth: 68
-                        height: 22
-                        radius: 11
-                        color: "#152238"
-                        border.color: "#38BDF8"
+                        implicitWidth: 74
+                        height: 26
+                        radius: 13
+                        color: "#09221B"
+                        border.color: streamsSlider.pressed || streamsSlider.hovered ? "#34D399" : "#164E3D"
                         border.width: 1
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
+                        scale: streamsSlider.pressed ? 1.07 : 1.0
+                        Behavior on scale { SpringAnimation { spring: 5.0; damping: 0.32; mass: 0.7 } }
                         Text {
                             anchors.centerIn: parent
-                            text: Math.round(streamsSlider.value) + "T"
-                            font.family: "Segoe UI, sans-serif"
-                            font.pixelSize: 10
+                            text: Math.round(streamsSlider.value) + " conn"
+                            font.family: "Cascadia Code, Consolas, monospace"
+                            font.pixelSize: 11
                             font.bold: true
-                            color: "#7DD3FC"
+                            color: "#6EE7B7"
                         }
                     }
                 }
@@ -347,38 +501,58 @@ CardSection {
                 // Slider 3: 429 Quiet Cooldown Seconds
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 10
-                    Text {
-                        text: "429 Quiet Cooldown:"
-                        font.family: "Segoe UI, sans-serif"
-                        font.pixelSize: 11
-                        color: "#CBD5E1"
+                    spacing: 12
+                    ColumnLayout {
                         Layout.preferredWidth: 155
+                        spacing: 1
+                        Text {
+                            text: "429 Quiet Cooldown"
+                            font.family: "Segoe UI, sans-serif"
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            color: "#E2E8F0"
+                        }
+                        Text {
+                            text: "Pause on rate-limit hit"
+                            font.family: "Segoe UI, sans-serif"
+                            font.pixelSize: 9
+                            color: "#64748B"
+                        }
                     }
-                    Slider {
+                    StyledSlider {
                         id: cdSlider
                         objectName: "pawchiveManualCooldownSlider"
                         Layout.fillWidth: true
                         from: 15
                         to: 180
                         stepSize: 5
+                        tickCount: 7
+                        minLabel: "15s"
+                        maxLabel: "180s"
+                        accentColor: "#A78BFA"
+                        accentEndColor: "#7C3AED"
+                        trackColor: "#140E26"
+                        trackBorderColor: "#2D2152"
                         value: guardCard.bridge ? guardCard.bridge.pawchiveManualCooldown : 40
                         onMoved: if (guardCard.bridge) guardCard.bridge.pawchiveManualCooldown = Math.round(value)
                     }
                     Rectangle {
-                        implicitWidth: 68
-                        height: 22
-                        radius: 11
-                        color: "#152238"
-                        border.color: "#38BDF8"
+                        implicitWidth: 74
+                        height: 26
+                        radius: 13
+                        color: "#181030"
+                        border.color: cdSlider.pressed || cdSlider.hovered ? "#A78BFA" : "#3B286E"
                         border.width: 1
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
+                        scale: cdSlider.pressed ? 1.07 : 1.0
+                        Behavior on scale { SpringAnimation { spring: 5.0; damping: 0.32; mass: 0.7 } }
                         Text {
                             anchors.centerIn: parent
                             text: Math.round(cdSlider.value) + "s"
-                            font.family: "Segoe UI, sans-serif"
-                            font.pixelSize: 10
+                            font.family: "Cascadia Code, Consolas, monospace"
+                            font.pixelSize: 11
                             font.bold: true
-                            color: "#7DD3FC"
+                            color: "#C4B5FD"
                         }
                     }
                 }
@@ -443,6 +617,7 @@ CardSection {
                     }
                 }
             }
+        }
         }
     }
 }

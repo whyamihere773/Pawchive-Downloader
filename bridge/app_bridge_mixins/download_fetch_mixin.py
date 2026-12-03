@@ -897,7 +897,9 @@ class DownloadFetchMixin(AppBridgeSignalsMixin):
                 self._set_ui_state(status_text=f"Queued {len(tasks)} files ({creator_name}).")
 
         except Exception as e:
+            import traceback
             logger.error(f"Error during task initialization: {e}", category="downloader")
+            logger.debug(traceback.format_exc(), category="downloader")
             self._set_ui_state(
                 is_downloading=bool(self.downloader._is_running),
                 has_error=True,

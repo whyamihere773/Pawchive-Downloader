@@ -136,6 +136,11 @@ class DownloaderHttpNegotiatorMixin:
             req_headers["User-Agent"] = user_agent_for_url("https://www.subscribestar.com/") or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
             req_headers["Referer"] = "https://www.subscribestar.com/"
             req_headers["Accept"] = "*/*"
+        elif "coomerfans.com" in u_low or "coomerfans.com" in str(getattr(task, "post_url", "") or "").lower():
+            from core.providers import user_agent_for_url
+            req_headers["User-Agent"] = user_agent_for_url("https://coomerfans.com/") or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            req_headers["Referer"] = "https://coomerfans.com/"
+            req_headers["Accept"] = "*/*"
         else:
             req_headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
             req_headers["Referer"] = "https://kemono.cr/"
@@ -229,66 +234,69 @@ class DownloaderHttpNegotiatorMixin:
                 attempt_host = extract_url_host(attempt_url)
 
                 stream_timeout = (25, 60)
-                if not self._wait_pawchive_pace_slot(task, attempt_url, respect_cooldown=not (pass_idx > 0 and saw_429)):
+                rate_guard_active = self._is_rate_guard_active(options)
+                if rate_guard_active and not self._wait_pawchive_pace_slot(task, attempt_url, respect_cooldown=not (pass_idx > 0 and saw_429)):
                     if self._cancel_event.is_set() or self.is_batch_cancelled(task):
                         return None, mode, existing_size, req_headers, (False, "Cancelled")
                     return None, mode, existing_size, req_headers, (False, "Batch paused by user")
 
-                # Direct-platform governor pacing & auth-expired circuit breaker
-                direct_gov = None
+                # Universal per-site governor pacing (all non-Pawchive HTTP sites + direct platforms)
+                site_gov = None
                 direct_prov_id = ""
-                try:
-                    from core.providers import is_direct_provider, provider_for_host as _pfh_dir
-                    task_purl = str(getattr(task, "post_url", "") or "").lower()
-                    if is_direct_provider(attempt_host):
+                if rate_guard_active and attempt_host and "pawchive.pw" not in attempt_host:
+                    try:
+                        from core.providers import is_direct_provider, provider_for_host as _pfh_dir
                         from core.rate_governor_registry import rate_governor_registry
-                        direct_gov = rate_governor_registry.get_for_host(attempt_host)
-                        direct_prov_id = getattr(direct_gov, "provider_id", "") or ""
-                    elif task_purl and is_direct_provider(task_purl):
-                        from core.rate_governor_registry import rate_governor_registry
-                        direct_prov_id = _pfh_dir(task_purl)
-                        direct_gov = rate_governor_registry.get(direct_prov_id) if direct_prov_id else None
-                    if direct_gov is not None:
-                        if hasattr(direct_gov, "is_auth_expired"):
-                            is_exp, exp_reason = direct_gov.is_auth_expired()
-                            if is_exp:
-                                return None, mode, existing_size, req_headers, (False, exp_reason)
-                        wait_d = direct_gov.reserve_pace_slot(attempt_host, respect_cooldown=True)
-                        if wait_d > 0.0:
-                            early_d = self._sleep_interruptible(task, wait_d)
-                            if early_d is not None:
-                                return None, mode, existing_size, req_headers, early_d
-                except Exception:
-                    direct_gov = None
+                        task_purl = str(getattr(task, "post_url", "") or "").lower()
+                        if is_direct_provider(attempt_host):
+                            site_gov = rate_governor_registry.get_for_host(attempt_host)
+                            direct_prov_id = getattr(site_gov, "provider_id", "") or ""
+                        elif task_purl and is_direct_provider(task_purl):
+                            direct_prov_id = _pfh_dir(task_purl)
+                            site_gov = rate_governor_registry.get_for_provider(direct_prov_id) if direct_prov_id else None
+                        else:
+                            site_gov = rate_governor_registry.get_or_create_for_host(attempt_host)
+                        if site_gov is not None:
+                            if hasattr(site_gov, "is_auth_expired"):
+                                is_exp, exp_reason = site_gov.is_auth_expired()
+                                if is_exp:
+                                    return None, mode, existing_size, req_headers, (False, exp_reason)
+                            wait_d = site_gov.reserve_pace_slot(attempt_host, respect_cooldown=True)
+                            if wait_d > 0.0:
+                                early_d = self._sleep_interruptible(task, wait_d)
+                                if early_d is not None:
+                                    return None, mode, existing_size, req_headers, early_d
+                    except Exception:
+                        site_gov = None
 
                 early_pause = self._wait_if_globally_paused(task)
                 if early_pause is not None:
                     return None, mode, existing_size, req_headers, early_pause
                 try:
-                    if "pawchive.pw" in attempt_host and getattr(self, "pawchive_governor", None) is not None:
+                    if rate_guard_active and "pawchive.pw" in attempt_host and getattr(self, "pawchive_governor", None) is not None:
                         self.pawchive_governor.record_request_sent(attempt_host)
-                    elif direct_gov is not None:
-                        direct_gov.record_request_sent(attempt_host)
+                    elif site_gov is not None:
+                        site_gov.record_request_sent(attempt_host)
                     t_req_start = time.monotonic()
                     resp = session.get(attempt_url, stream=True, timeout=stream_timeout, headers=req_headers)
                     ttfb_s = max(0.0, time.monotonic() - t_req_start)
                     if resp.status_code in (200, 206, 416):
                         task.url = attempt_url
-                        if "pawchive" in u_low:
+                        if rate_guard_active and "pawchive" in u_low:
                             self._note_pawchive_ttfb(attempt_host, ttfb_s)
                             self._on_pawchive_request_succeeded(attempt_host)
-                        elif direct_gov is not None:
-                            direct_gov.on_request_succeeded(attempt_host)
+                        elif site_gov is not None:
+                            site_gov.on_request_succeeded(attempt_host)
                         break
-                    elif resp.status_code == 401 and direct_gov is not None and hasattr(direct_gov, "trip_auth_expired"):
-                        reason_401 = f"{getattr(direct_gov, 'display_name', 'Platform')} session expired (HTTP 401) — please sign in again."
-                        direct_gov.trip_auth_expired(reason_401)
+                    elif resp.status_code == 401 and site_gov is not None and direct_prov_id and hasattr(site_gov, "trip_auth_expired"):
+                        reason_401 = f"{getattr(site_gov, 'display_name', 'Platform')} session expired (HTTP 401) — please sign in again."
+                        site_gov.trip_auth_expired(reason_401)
                         resp.close()
                         resp = None
                         return None, mode, existing_size, req_headers, (False, reason_401)
-                    elif resp.status_code == 429 and direct_gov is not None:
+                    elif resp.status_code == 429 and site_gov is not None:
                         ra_s, _ = _parse_retry_after_seconds(resp.headers.get("Retry-After"), default_s=20.0)
-                        direct_gov.on_429(attempt_host, retry_after_s=ra_s)
+                        site_gov.on_429(attempt_host, retry_after_s=ra_s)
                     elif resp.status_code == 403 and (
                         "patreonusercontent.com" in u_low
                         or ("cloudfront.net" in u_low and direct_prov_id in ("subscribestar", "subscribestar_adult"))
@@ -308,8 +316,8 @@ class DownloaderHttpNegotiatorMixin:
                                 if r_p.status_code in (200, 206, 416):
                                     resp = r_p
                                     req_headers = retry_h
-                                    if direct_gov is not None:
-                                        direct_gov.on_request_succeeded(extract_url_host(fresh_p))
+                                    if site_gov is not None:
+                                        site_gov.on_request_succeeded(extract_url_host(fresh_p))
                                     break
                                 r_p.close()
                         except Exception:

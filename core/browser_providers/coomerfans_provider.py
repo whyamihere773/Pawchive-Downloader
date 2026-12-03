@@ -24,7 +24,7 @@ from core.browser_providers.base import (
 )
 from core.browser_providers.registry import register_browser_provider
 from core.parser import KemonoURLParser
-from core.providers import COOMERFANS, cookie_for_url
+from core.providers import COOMERFANS, cookie_for_url, user_agent_for_url
 from core.text_utils import clean_text
 from services.coomerfans_client import CoomerFansClient, DEFAULT_HEADERS
 
@@ -42,6 +42,9 @@ class CoomerFansBrowserProvider(BaseBrowserProvider):
 
     def _request_headers(self, url: str) -> Dict[str, str]:
         headers = dict(DEFAULT_HEADERS)
+        matched_ua = user_agent_for_url(url)
+        if matched_ua:
+            headers["User-Agent"] = matched_ua
         cookie = cookie_for_url(url)
         if cookie:
             headers["Cookie"] = cookie
@@ -70,12 +73,16 @@ class CoomerFansBrowserProvider(BaseBrowserProvider):
             badge_icon="🔥",
         )
 
+    def invalidate_favorite_cache(self) -> None:
+        super().invalidate_favorite_cache()
+        try:
+            self._session.cookies.clear()
+        except Exception:
+            pass
+
     def _client(self) -> CoomerFansClient:
         cookie = cookie_for_url(f"https://{self.base_domain}/")
-        client = CoomerFansClient(cookie=cookie)
-        # Share session cookies (e.g. bg_trk) acquired during browsing
-        client._session.cookies.update(self._session.cookies)
-        return client
+        return CoomerFansClient(cookie=cookie)
 
     @staticmethod
     def _split_creator_id(creator_id: str, fallback_slug: str = "") -> tuple[str, str]:
@@ -152,17 +159,12 @@ class CoomerFansBrowserProvider(BaseBrowserProvider):
 
         try:
             client = self._client()
-            html = client._fetch_html(url, timeout=20)
-            # Persist solved BotGuard clearance cookies (bg_clearance, bg_trk) for subsequent pages
-            try:
-                self._session.cookies.update(client._session.cookies)
-            except Exception:
-                pass
+            html = client._fetch_html(url, timeout=14, cancel_event=cancel_event)
             if not html:
                 if client.last_challenge_blocked:
                     return BrowserPageResult(
-                        error="CoomerFans anti-bot verification could not be resolved right now. Please click Refresh to retry.",
-                        auth_required=False,
+                        error="CoomerFans requires human verification. Click 'Verify CoomerFans' to solve the challenge in the built-in browser window.",
+                        auth_required=True,
                     )
                 return BrowserPageResult(items=[], total=0, offset=offset, page_size=page_sz, has_more=False)
 
@@ -294,10 +296,11 @@ class CoomerFansBrowserProvider(BaseBrowserProvider):
                 page_end=page,
                 cancel_event=cancel_event,
             )
-            try:
-                self._session.cookies.update(client._session.cookies)
-            except Exception:
-                pass
+            if not raw_posts and client.last_challenge_blocked:
+                return BrowserPageResult(
+                    error="CoomerFans requires human verification. Click 'Verify CoomerFans' to solve the challenge in the built-in browser window.",
+                    auth_required=True,
+                )
             items: List[Dict[str, Any]] = []
             for p in raw_posts or []:
                 if not isinstance(p, dict):
@@ -382,11 +385,7 @@ class CoomerFansBrowserProvider(BaseBrowserProvider):
             post_url = self.build_post_url(svc, f"{uid}|{slug}", pid)
             parsed = KemonoURLParser.parse(post_url)
             client = self._client()
-            full_post = client.fetch_single_post(parsed)
-            try:
-                self._session.cookies.update(client._session.cookies)
-            except Exception:
-                pass
+            full_post = client.fetch_single_post(parsed, cancel_event=cancel_event)
             if not full_post or not isinstance(full_post, dict):
                 return None
 

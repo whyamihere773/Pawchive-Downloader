@@ -106,6 +106,7 @@ class KemonoDownloader(
         self.session_manager = session_manager
         self.max_workers = max_workers
         self.archive_manager = archive_manager
+        self.rate_guard_enabled: bool = True
         self.pawchive_governor: PawchiveRateGovernor = rate_governor or PawchiveRateGovernor(persist_path=None)
         try:
             from core.rate_governor_registry import rate_governor_registry

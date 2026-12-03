@@ -187,8 +187,12 @@ SUPPORTED_PROVIDERS: Dict[str, Dict[str, Any]] = {
 }
 
 try:
-    from core.auth_direct_providers import DIRECT_AUTH_PROVIDERS as _DIRECT_AUTH_PROVIDERS
+    from core.auth_direct_providers import (
+        CLOUD_AUTH_PROVIDERS as _CLOUD_AUTH_PROVIDERS,
+        DIRECT_AUTH_PROVIDERS as _DIRECT_AUTH_PROVIDERS,
+    )
     SUPPORTED_PROVIDERS.update(_DIRECT_AUTH_PROVIDERS)
+    SUPPORTED_PROVIDERS.update(_CLOUD_AUTH_PROVIDERS)
 except Exception:
     pass
 
@@ -375,11 +379,24 @@ class AuthManager:
 
     def clear_credential(self, provider_id: str) -> bool:
         """Clears stored credentials for the given provider."""
+        old_mega_sid = ""
         with self._lock:
             if "providers" in self._data and provider_id in self._data["providers"]:
+                if provider_id == "mega":
+                    old_mega_sid = str(self._data["providers"][provider_id].get("token") or "").strip()
                 del self._data["providers"][provider_id]
-                return self.save()
-            return True
+                saved = self.save()
+            else:
+                saved = True
+        if old_mega_sid:
+            def _bg_logout(sid_val: str):
+                try:
+                    from services.cloud_providers.mega_auth import logout_mega_session
+                    logout_mega_session(sid_val)
+                except Exception:
+                    pass
+            threading.Thread(target=_bg_logout, args=(old_mega_sid,), daemon=True, name="MegaLogout").start()
+        return saved
 
     def is_logged_in(self, provider_id: str) -> bool:
         """Checks if a provider has active authentication."""
@@ -463,6 +480,16 @@ class AuthManager:
             except Exception:
                 pass
 
+        # MEGA.nz account display
+        if provider_id == "mega" and logged_in:
+            acct_tier = str(p_data.get("account_type") or "").strip()
+            if username and acct_tier:
+                status_text = f"Connected as {username} ({acct_tier})"
+            elif username:
+                status_text = f"Connected as {username}"
+            elif acct_tier:
+                status_text = f"Connected ({acct_tier})"
+
         days_left = p_data.get("days_remaining", 0)
         if logged_in and days_left > 0 and days_left < 700:
             status_text += f" ({days_left}d remaining)"
@@ -482,6 +509,8 @@ class AuthManager:
             "category": meta["category"],
             "auth_type": meta["auth_type"],
             "supports_credentials_login": bool(meta.get("supports_credentials_login", False)),
+            "supports_mfa": bool(meta.get("supports_mfa", False)),
+            "supports_manual_cookie": bool(meta.get("supports_manual_cookie", True)),
             "supports_web_login": bool(meta.get("supports_web_login", False)),
             "is_logged_in": logged_in,
             "status_text": status_text,
@@ -507,7 +536,13 @@ class AuthManager:
 
     # ── Direct Credentials Login ────────────────────────────────────────────
 
-    def login_with_credentials(self, provider_id: str, username: str, password: str) -> Tuple[bool, str, Dict[str, Any]]:
+    def login_with_credentials(
+        self,
+        provider_id: str,
+        username: str,
+        password: str,
+        mfa_code: str = "",
+    ) -> Tuple[bool, str, Dict[str, Any]]:
         """
         Performs direct username & password authentication against the provider API.
         On success, extracts the session cookie / token, stores it in the encrypted DPAPI vault,
@@ -698,6 +733,28 @@ class AuthManager:
             except Exception as e:
                 return False, f"Connection failed: {e}", {}
 
+        # ── 4. MEGA.nz (Zero-knowledge API v1/v2 + optional 2FA) ──
+        if provider_id == "mega":
+            try:
+                from services.cloud_providers.mega_auth import login_mega_account
+                ok, msg, details = login_mega_account(username, password, mfa_code=mfa_code)
+                if ok and details.get("sid"):
+                    self.set_credential("mega", {
+                        "username": details.get("username") or username,
+                        "token": details["sid"],
+                        "account_type": details.get("account_type", ""),
+                        "domain": "mega.nz",
+                        "last_login": int(time.time()),
+                        "last_verified": int(time.time()),
+                    })
+                    logger.success(
+                        f"[AuthManager] Successfully logged into MEGA.nz as {details.get('username') or username} (DPAPI secured).",
+                        category="auth",
+                    )
+                return ok, msg, details
+            except Exception as e:
+                return False, f"MEGA.nz login failed: {e}", {}
+
         return False, "Login not supported for this provider.", {}
 
     # ── Live Validation & Health Check ──────────────────────────────────────
@@ -833,6 +890,23 @@ class AuthManager:
                 return ok, msg, details or {}
             except Exception as e:
                 return False, f"Validation failed: {e}", {}
+
+        # 5. MEGA.nz (Zero-knowledge session token validation)
+        if provider_id == "mega":
+            try:
+                from services.cloud_providers.mega_auth import validate_mega_session
+                sid = self.get_credential("mega", "token")
+                ok, msg, details = validate_mega_session(sid)
+                if ok:
+                    updates: Dict[str, Any] = {"last_verified": int(time.time())}
+                    if details.get("username"):
+                        updates["username"] = details["username"]
+                    if details.get("account_type"):
+                        updates["account_type"] = details["account_type"]
+                    self.set_credential("mega", updates)
+                return ok, msg, details or {}
+            except Exception as e:
+                return False, f"MEGA.nz validation failed: {e}", {}
 
         # Fallback
         return True, "Credential saved securely in encrypted vault.", {}

@@ -332,9 +332,9 @@ CardSection {
 
                             // Direct Username/Password Login
                             StyledButton {
-                                text: modelData.is_logged_in ? tr("btn_relogin", "Re-login") : tr("btn_login_account", "Log In")
+                                text: modelData.is_logged_in ? tr("btn_relogin", "Re-login") : (modelData.supports_web_login ? tr("btn_api_login", "Direct Login") : tr("btn_login_account", "Log In"))
                                 iconText: "🔑"
-                                variant: modelData.is_logged_in ? "outline" : "primary"
+                                variant: (modelData.is_logged_in || modelData.supports_web_login) ? "outline" : "primary"
                                 Layout.preferredHeight: 26
                                 visible: Boolean(modelData.supports_credentials_login) && !modelData.is_disabled
                                 onClicked: {
@@ -361,7 +361,7 @@ CardSection {
                                 iconText: "🍪"
                                 variant: (!modelData.supports_credentials_login && !modelData.supports_web_login && !modelData.is_logged_in) ? "primary" : "outline"
                                 Layout.preferredHeight: 26
-                                visible: !modelData.is_disabled
+                                visible: !modelData.is_disabled && modelData.supports_manual_cookie !== false
                                 onClicked: {
                                     loginDrawer.visible = false
                                     cardEditor.visible = !cardEditor.visible
@@ -449,6 +449,17 @@ CardSection {
                                 color: "#38BDF8"
                             }
 
+                            Connections {
+                                target: accountsSection.view.bridge
+                                function onProviderLoginFinished(pid, ok, msg) {
+                                    if (pid === modelData.id && ok) {
+                                        loginDrawer.visible = false
+                                        loginPassField.text = ""
+                                        loginMfaField.text = ""
+                                    }
+                                }
+                            }
+
                             RowLayout {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
@@ -458,7 +469,7 @@ CardSection {
                                     id: loginUserField
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 80
-                                    placeholderText: tr("ph_username", "Username or email...")
+                                    placeholderText: modelData.id === "mega" ? tr("ph_mega_email", "MEGA.nz email...") : tr("ph_username", "Username or email...")
                                     text: modelData.username || ""
                                 }
 
@@ -468,6 +479,14 @@ CardSection {
                                     Layout.minimumWidth: 80
                                     echoMode: TextInput.Password
                                     placeholderText: tr("ph_password", "Password...")
+                                }
+
+                                StyledTextField {
+                                    id: loginMfaField
+                                    visible: Boolean(modelData.supports_mfa)
+                                    Layout.preferredWidth: 135
+                                    Layout.minimumWidth: 100
+                                    placeholderText: tr("ph_mfa_code", "2FA code (opt.)")
                                 }
                             }
 
@@ -494,15 +513,19 @@ CardSection {
                                     variant: "primary"
                                     onClicked: {
                                         if (accountsSection.view.bridge) {
-                                            accountsSection.view.bridge.loginProviderWithCredentials(modelData.id, loginUserField.text, loginPassField.text)
-                                            loginDrawer.visible = false
+                                            if (modelData.supports_mfa) {
+                                                accountsSection.view.bridge.loginProviderWithCredentials(modelData.id, loginUserField.text, loginPassField.text, loginMfaField.text)
+                                            } else {
+                                                accountsSection.view.bridge.loginProviderWithCredentials(modelData.id, loginUserField.text, loginPassField.text)
+                                                loginDrawer.visible = false
+                                            }
                                         }
                                     }
                                 }
                             }
 
                             Text {
-                                text: "💡 " + tr("tip_login_hint", "Direct password login securely stores your authenticated session in the DPAPI vault. If Cloudflare blocks direct login, use 1-Click Import.")
+                                text: "💡 " + (modelData.supports_browser_import ? tr("tip_login_hint", "Direct password login securely stores your authenticated session in the DPAPI vault. If Cloudflare blocks direct login, use 1-Click Import.") : (modelData.help_tip || ""))
                                 font.pixelSize: 10
                                 color: "#64748B"
                                 wrapMode: Text.WordWrap

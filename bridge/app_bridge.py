@@ -45,6 +45,7 @@ from bridge.app_bridge_mixins import (
     DownloaderEventsMixin,
     QueueCloudMixin,
     WatchlistSyncMixin,
+    WatchlistRebuildMixin,
     WatchlistEntriesMixin,
     WatchlistFoldersMixin,
     VaultPoolSchedulerMixin,
@@ -110,6 +111,7 @@ class AppBridge(
     DownloaderEventsMixin,
     QueueCloudMixin,
     WatchlistSyncMixin,
+    WatchlistRebuildMixin,
     WatchlistEntriesMixin,
     WatchlistFoldersMixin,
     VaultPoolSchedulerMixin,
@@ -230,6 +232,7 @@ class AppBridge(
             "pawchive_manual_rpm": float(getattr(self, "_pawchive_manual_rpm", 24.0)),
             "pawchive_manual_streams": int(getattr(self, "_pawchive_manual_streams", 3)),
             "pawchive_manual_cooldown": int(getattr(self, "_pawchive_manual_cooldown", 40)),
+            "legacy_threading_enabled": bool(getattr(self, "_legacy_threading_enabled", False)),
         }
         self.session_manager.save_settings(settings_dict, silent=True)
         self._evaluate_pending_download_settings()

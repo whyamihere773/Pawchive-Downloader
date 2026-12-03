@@ -256,9 +256,23 @@ class BrowserAuthFavoritesMixin(BrowserSignalsMixin):
 
         if pid == self._active_provider:
             self._auth_required = False
+            self._error_message = ""
             self.loadingStateChanged.emit()
 
         self.toastRequested.emit(msg or f"Logged in to {pid}.", "success")
+
+        if pid == "coomerfans":
+            try:
+                from bridge.thumbnail_provider import clear_remote_thumb_negative_cache
+                clear_remote_thumb_negative_cache()
+            except Exception:
+                pass
+            if self._browser_mode == "online" and self._active_provider == pid:
+                if self._selected_creator:
+                    self.loadCreatorPosts(self._creator_posts_offset, self._creator_posts_query)
+                else:
+                    self.refresh(False)
+            return
 
         pending = getattr(self, "_pending_favorite", None)
         self._pending_favorite = None

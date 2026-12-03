@@ -51,6 +51,7 @@ class AppBridgeSignalsMixin:
     separateFoldersByKnownChanged = Signal()
     downloadRevisionsChanged = Signal()
     adaptiveThreadingChanged = Signal()
+    legacyThreadingEnabledChanged = Signal()
     autoRetryAtEndChanged = Signal()
     skipRetry404Changed = Signal()
     mangaModeChanged = Signal()
@@ -147,6 +148,7 @@ class AppBridgeSignalsMixin:
     watchlistRebuildFinished  = Signal(str)            # human-readable summary message
     watchlistArtistRebuilding = Signal(str, str, bool) # (userId, service, isRebuilding)
     watchlistArtistRebuilt    = Signal(str, str, str)  # (userId, service, summaryMessage)
+    watchlistArtistRebuildSummary = Signal(str, str, 'QVariant')  # (userId, service, gapSummaryDict)
     watchlistApplyGlobalSettingsChanged = Signal()
     watchlistCheckOnStartupChanged = Signal()
     watchlistFolderChangeRequested = Signal(str, str, str, str, str, int, str)

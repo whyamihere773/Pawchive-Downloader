@@ -31,6 +31,13 @@ from services.cloud_providers.gdrive_provider import (
     download_gdrive_link,
     gdown,
 )
+from services.cloud_providers.mega_auth import (
+    get_active_mega_sid,
+    login_mega_account,
+    logout_mega_session,
+    mega_error_message,
+    validate_mega_session,
+)
 from services.cloud_providers.mega_provider import (
     AES,
     MEGA_API_URL,
@@ -45,6 +52,7 @@ from services.cloud_providers.mega_provider import (
     _urlb64_to_b64,
     download_and_decrypt_mega_file,
     download_mega_link,
+    parse_mega_url,
 )
 
 for _provider in (

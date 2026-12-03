@@ -475,11 +475,12 @@ class VaultPoolSchedulerMixin(AppBridgeSignalsMixin):
 
         open_provider_web_login(pid, on_finished=_done)
 
+    @Slot(str, str, str, str)
     @Slot(str, str, str)
-    def loginProviderWithCredentials(self, providerId: str, username: str, password: str):
+    def loginProviderWithCredentials(self, providerId: str, username: str, password: str, mfaCode: str = ""):
         def _worker():
             from core.auth_manager import auth_manager
-            ok, msg, details = auth_manager.login_with_credentials(providerId, username, password)
+            ok, msg, details = auth_manager.login_with_credentials(providerId, username, password, mfa_code=mfaCode)
             self.providerLoginFinished.emit(providerId, ok, msg)
             if ok:
                 if providerId == "kemono":

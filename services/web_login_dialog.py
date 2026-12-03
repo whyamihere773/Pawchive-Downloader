@@ -56,6 +56,24 @@ WEB_LOGIN_SPECS: Dict[str, Dict[str, object]] = {
         "success_hosts": ("subscribestar.adult", "www.subscribestar.adult"),
         "non_login_paths": ("/feed", "/subscriptions", "/profile", "/stars"),
     },
+    "mega": {
+        "name": "MEGA.nz",
+        "login_url": "https://mega.nz/login",
+        "capture_domains": ("mega.nz", "mega.io"),
+        "required_cookies": (),
+        "success_hosts": ("mega.nz", "www.mega.nz", "mega.io"),
+        "non_login_paths": ("/fm", "/folder", "/file"),
+        "storage_token_provider": True,
+    },
+    "coomerfans": {
+        "name": "CoomerFans",
+        "login_url": "https://coomerfans.com/",
+        "capture_domains": ("coomerfans.com",),
+        "required_cookies": ("bg_clearance", "cf_clearance"),
+        "success_hosts": ("coomerfans.com", "www.coomerfans.com"),
+        "non_login_paths": ("/", "/u/", "/p/", "/favorited"),
+        "verification_only": True,
+    },
 }
 
 
@@ -142,7 +160,12 @@ def open_provider_web_login(
             self._temp_profile_dir = tempfile.mkdtemp(prefix=f"pawchive_login_{pid}_")
             atexit.register(lambda d=self._temp_profile_dir: shutil.rmtree(d, ignore_errors=True))
 
-            self.setWindowTitle(f"Sign In — {spec['name']}  |  Pawchive Downloader")
+            is_verify_only = bool(spec.get("verification_only"))
+            self.setWindowTitle(
+                f"Verify — {spec['name']}  |  Pawchive Downloader"
+                if is_verify_only
+                else f"Sign In — {spec['name']}  |  Pawchive Downloader"
+            )
             self.resize(540, 720)
             self.setModal(False)
             self.setAttribute(Qt.WA_DeleteOnClose, True)
@@ -160,12 +183,14 @@ def open_provider_web_login(
 
             hdr = QHBoxLayout()
             self._status_lbl = QLabel(
-                f"Sign in to your {spec['name']} account below. Your session will be saved automatically to the encrypted vault."
+                f"Complete the {spec['name']} verification check below. Once the site loads, your clearance will be saved automatically."
+                if is_verify_only
+                else f"Sign in to your {spec['name']} account below. Your session will be saved automatically to the encrypted vault."
             )
             self._status_lbl.setWordWrap(True)
             hdr.addWidget(self._status_lbl, 1)
 
-            self._verify_btn = QPushButton("Check Login")
+            self._verify_btn = QPushButton("Check Verification" if is_verify_only else "Check Login")
             self._verify_btn.clicked.connect(self._on_manual_check_clicked)
             hdr.addWidget(self._verify_btn)
 
@@ -174,21 +199,22 @@ def open_provider_web_login(
             hdr.addWidget(cancel_btn)
             root.addLayout(hdr)
 
-            # Secondary strip: System Browser + 1-Click Import (required for Google Sign-In on Pixiv / strict Turnstile)
-            ext_row = QHBoxLayout()
-            ext_lbl = QLabel("Google / Apple login or verification issue? Sign in with your browser, then import:")
-            ext_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
-            ext_lbl.setWordWrap(True)
-            ext_row.addWidget(ext_lbl, 1)
+            # Secondary strip: System Browser + 1-Click Import (hidden for localStorage-token or verification-only providers)
+            if not spec.get("storage_token_provider") and not is_verify_only:
+                ext_row = QHBoxLayout()
+                ext_lbl = QLabel("Google / Apple login or verification issue? Sign in with your browser, then import:")
+                ext_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
+                ext_lbl.setWordWrap(True)
+                ext_row.addWidget(ext_lbl, 1)
 
-            open_ext_btn = QPushButton("Open in My Browser ↗")
-            open_ext_btn.clicked.connect(self._open_in_system_browser)
-            ext_row.addWidget(open_ext_btn)
+                open_ext_btn = QPushButton("Open in My Browser ↗")
+                open_ext_btn.clicked.connect(self._open_in_system_browser)
+                ext_row.addWidget(open_ext_btn)
 
-            imp_btn = QPushButton("Import from Browser")
-            imp_btn.clicked.connect(self._import_from_system_browser)
-            ext_row.addWidget(imp_btn)
-            root.addLayout(ext_row)
+                imp_btn = QPushButton("Import from Browser")
+                imp_btn.clicked.connect(self._import_from_system_browser)
+                ext_row.addWidget(imp_btn)
+                root.addLayout(ext_row)
 
             # Ephemeral named profile backed by a temporary directory wiped on close:
             # Unlike an off-the-record Incognito profile, this allows cross-site SSO redirects
@@ -225,6 +251,14 @@ def open_provider_web_login(
             self._debounce_timer.setSingleShot(True)
             self._debounce_timer.setInterval(1200)
             self._debounce_timer.timeout.connect(lambda: self._trigger_validation(manual=False))
+
+            self._storage_poll_timer = QTimer(self)
+            self._storage_poll_timer.setInterval(1500)
+            self._storage_poll_timer.timeout.connect(lambda: self._poll_storage_token(manual=False))
+            self._last_checked_token = ""
+            self._pending_extra_details: Dict[str, str] = {}
+            if spec.get("storage_token_provider"):
+                self._storage_poll_timer.start()
 
             self._validationDone.connect(self._on_validation_done)
             self._view.load(QUrl(str(spec["login_url"])))
@@ -346,11 +380,75 @@ def open_provider_web_login(
         def _on_manual_check_clicked(self) -> None:
             if self._completed:
                 return
+            if self._spec.get("storage_token_provider"):
+                self._poll_storage_token(manual=True)
+                return
             try:
                 self._cookie_store.loadAllCookies()
             except Exception:
                 pass
             QTimer.singleShot(200, lambda: self._trigger_validation(manual=True))
+
+        def _poll_storage_token(self, manual: bool = False) -> None:
+            if self._completed or self._validating or not self._spec.get("storage_token_provider"):
+                return
+            host = (self._view.url().host() or "").lower()
+            if not any(host == h or host.endswith("." + h) for h in self._spec["success_hosts"]):
+                if manual:
+                    self._status_lbl.setText(f"Finish signing in on {self._spec['name']} first.")
+                return
+            js = (
+                "(function(){"
+                "try{"
+                "  var ks=['sid','u_sid'];"
+                "  for(var i=0;i<ks.length;i++){"
+                "    var v=(window.localStorage&&localStorage.getItem(ks[i]))||"
+                "          (window.sessionStorage&&sessionStorage.getItem(ks[i]))||'';"
+                "    if(v&&typeof v==='string'){"
+                "      v=v.replace(/^\"+|\"+$/g,'').trim();"
+                "      if(v.length>=20) return v;"
+                "    }"
+                "  }"
+                "  if(typeof window.u_sid==='string'&&window.u_sid.trim().length>=20) return window.u_sid.trim();"
+                "}catch(e){}"
+                "return '';"
+                "})();"
+            )
+            try:
+                self._page.runJavaScript(js, lambda res: self._on_storage_token_read(res, manual))
+            except Exception:
+                pass
+
+        def _on_storage_token_read(self, raw_token, manual: bool) -> None:
+            if self._completed or self._validating:
+                return
+            sid = str(raw_token or "").strip()
+            if len(sid) < 20:
+                if manual:
+                    self._status_lbl.setText(f"Not signed in yet — finish logging in on {self._spec['name']} first.")
+                return
+            if not manual and sid == self._last_checked_token:
+                return
+            self._last_checked_token = sid
+            self._validating = True
+            self._status_lbl.setText(f"Verifying {self._spec['name']} session…")
+
+            def _mega_worker():
+                if self._completed:
+                    return
+                try:
+                    from services.cloud_providers.mega_auth import validate_mega_session
+                    ok, msg, details = validate_mega_session(sid)
+                    if ok:
+                        self._pending_extra_details = {
+                            "account_type": str((details or {}).get("account_type") or ""),
+                        }
+                    uname = str((details or {}).get("username") or "")
+                    self._safe_emit_validation(bool(ok), str(msg or ""), sid, uname)
+                except Exception as e:
+                    self._safe_emit_validation(False, str(e), sid, "")
+
+            threading.Thread(target=_mega_worker, daemon=True, name=f"WebLoginVerify_{self._pid}").start()
 
         def _on_load_finished(self, ok: bool) -> None:
             if not ok or self._completed:
@@ -421,6 +519,41 @@ def open_provider_web_login(
                 if self._completed:
                     return
                 try:
+                    if self._spec.get("verification_only") and self._pid == "coomerfans":
+                        from services.coomerfans_client import CoomerFansClient, DEFAULT_HEADERS, _create_http_session
+                        hdrs = {
+                            **DEFAULT_HEADERS,
+                            "User-Agent": ua or DEFAULT_HEADERS["User-Agent"],
+                            "Cookie": cookie_str,
+                        }
+                        s_chk = _create_http_session()
+                        # Check 2 pages so a single unchallenged hit without real clearance never false-positives
+                        passed_all = True
+                        for test_url in ("https://coomerfans.com/", "https://coomerfans.com/?page=2"):
+                            resp = s_chk.get(test_url, headers=hdrs, timeout=12)
+                            if resp.status_code != 200 or CoomerFansClient._is_challenge_response(resp):
+                                passed_all = False
+                                break
+                            body = resp.text or ""
+                            if "/u/" not in body and 'class="thumb"' not in body.lower() and "class='thumb'" not in body.lower():
+                                passed_all = False
+                                break
+                        if passed_all:
+                            self._safe_emit_validation(
+                                True,
+                                "CoomerFans verification complete! Clearance saved.",
+                                cookie_str,
+                                "",
+                            )
+                            return
+                        self._safe_emit_validation(
+                            False,
+                            "Verification not completed yet — finish the check in the window below.",
+                            cookie_str,
+                            "",
+                        )
+                        return
+
                     from services.direct_providers import direct_provider_registry
                     prov = direct_provider_registry.get(self._pid)
                     if prov is not None:
@@ -441,17 +574,37 @@ def open_provider_web_login(
             if ok:
                 self._completed = True
                 try:
+                    self._storage_poll_timer.stop()
+                except Exception:
+                    pass
+                try:
                     import time
                     from core.auth_manager import auth_manager
                     from core.rate_governor_registry import rate_governor_registry
-                    payload = {
-                        "cookie": cookie_str,
-                        "user_agent": self._captured_ua,
-                        "last_verified": int(time.time()),
-                    }
+                    if self._spec.get("storage_token_provider"):
+                        payload = {
+                            "token": cookie_str,
+                            "domain": "mega.nz",
+                            "last_login": int(time.time()),
+                            "last_verified": int(time.time()),
+                        }
+                        if self._pending_extra_details.get("account_type"):
+                            payload["account_type"] = self._pending_extra_details["account_type"]
+                    else:
+                        payload = {
+                            "cookie": cookie_str,
+                            "user_agent": self._captured_ua,
+                            "last_verified": int(time.time()),
+                        }
                     if username:
                         payload["username"] = username
                     auth_manager.set_credential(self._pid, payload)
+                    if self._spec.get("verification_only"):
+                        from core.providers import set_runtime_cookies, set_runtime_user_agent
+                        if self._cookies:
+                            set_runtime_cookies(self._pid, dict(self._cookies))
+                        if self._captured_ua:
+                            set_runtime_user_agent(self._pid, self._captured_ua)
                     rate_governor_registry.clear_auth_expired(self._pid)
                 except Exception as e:
                     logger.error(f"[WebLogin] Failed saving {self._pid} session: {e}", category="auth")
@@ -465,24 +618,10 @@ def open_provider_web_login(
                 else:
                     self._status_lbl.setText(f"Waiting for sign-in ({msg or 'complete login below'})…")
 
-        def reject(self) -> None:
-            try:
-                self._debounce_timer.stop()
-            except Exception:
-                pass
-            if not self._completed:
-                self._completed = True
-                on_finished(self._pid, False, "Sign-in cancelled.")
-            super().reject()
-
-        def closeEvent(self, event) -> None:
-            try:
-                self._debounce_timer.stop()
-            except Exception:
-                pass
-            if not self._completed:
-                self._completed = True
-                on_finished(self._pid, False, "Sign-in window closed.")
+        def _teardown_webengine(self) -> None:
+            if getattr(self, "_webengine_torn_down", False):
+                return
+            self._webengine_torn_down = True
             for popup in list(self._popups):
                 try:
                     popup.close()
@@ -493,13 +632,47 @@ def open_provider_web_login(
                 self._profile.cookieStore().deleteAllCookies()
             except Exception:
                 pass
-            # Detach and delete QWebEnginePage before QWebEngineProfile to avoid Qt lifetime warnings
             try:
-                self._view.setPage(None)
-                self._page.setParent(None)
-                self._page.deleteLater()
+                if getattr(self, "_view", None) is not None:
+                    self._view.setPage(None)
+                if getattr(self, "_page", None) is not None:
+                    self._page.setParent(None)
+                    self._page.deleteLater()
+                    self._page = None
             except Exception:
                 pass
+
+        def accept(self) -> None:
+            try:
+                self._debounce_timer.stop()
+                self._storage_poll_timer.stop()
+            except Exception:
+                pass
+            self._teardown_webengine()
+            super().accept()
+
+        def reject(self) -> None:
+            try:
+                self._debounce_timer.stop()
+                self._storage_poll_timer.stop()
+            except Exception:
+                pass
+            if not self._completed:
+                self._completed = True
+                on_finished(self._pid, False, "Sign-in cancelled.")
+            self._teardown_webengine()
+            super().reject()
+
+        def closeEvent(self, event) -> None:
+            try:
+                self._debounce_timer.stop()
+                self._storage_poll_timer.stop()
+            except Exception:
+                pass
+            if not self._completed:
+                self._completed = True
+                on_finished(self._pid, False, "Sign-in window closed.")
+            self._teardown_webengine()
             tmp_dir = getattr(self, "_temp_profile_dir", "")
             if tmp_dir:
                 QTimer.singleShot(800, lambda d=tmp_dir: shutil.rmtree(d, ignore_errors=True))

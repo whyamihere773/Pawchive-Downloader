@@ -84,6 +84,11 @@ def _collect_online_post_attachments(post: Dict[str, Any]) -> List[Dict[str, str
         seen_rel.add(rel_low)
         name = str(item.get("name") or item.get("originalFilename") or os.path.basename(clean_rel) or f"file_{idx}").strip()
         stem, ext = os.path.splitext(name.lower())
+        raw_sz = item.get("size") or item.get("file_size") or item.get("bytes") or 0
+        try:
+            att_size = max(0, int(raw_sz or 0))
+        except (TypeError, ValueError):
+            att_size = 0
         out.append({
             "clean_rel": clean_rel,
             "name": name,
@@ -91,8 +96,30 @@ def _collect_online_post_attachments(post: Dict[str, Any]) -> List[Dict[str, str
             "stripped_lower": _strip_filename_prefixes(name),
             "stem_lower": stem,
             "ext_lower": ext,
+            "size": att_size,
         })
     return out
+
+
+def _trim_post_to_missing_attachments(post: Dict[str, Any], missing_rels_lower: Set[str]) -> Dict[str, Any]:
+    """Return a shallow copy of `post` containing only attachments in `missing_rels_lower`."""
+    trimmed = dict(post)
+    mf = post.get("file")
+    if isinstance(mf, dict) and (mf.get("path") or mf.get("storageKey") or mf.get("url")):
+        rel_low = _clean_rel_for_file(mf).lower()
+        if rel_low not in missing_rels_lower:
+            trimmed["file"] = {}
+    if isinstance(post.get("attachments"), list):
+        trimmed["attachments"] = [
+            a for a in post["attachments"]
+            if isinstance(a, dict) and _clean_rel_for_file(a).lower() in missing_rels_lower
+        ]
+    if isinstance(post.get("media"), list):
+        trimmed["media"] = [
+            m for m in post["media"]
+            if isinstance(m, dict) and _clean_rel_for_file(m).lower() in missing_rels_lower
+        ]
+    return trimmed
 
 
 def _scan_creator_disk_files(dirs: List[str], cancel_event: Optional[threading.Event] = None) -> List[Dict[str, Any]]:
@@ -255,7 +282,11 @@ def rebuild_watchlist_entry(
         "missing_posts": 0,
         "matched_files": 0,
         "missing_files": 0,
+        "missing_only_files": 0,
+        "partial_missing_files": 0,
         "unmatched_disk_files": 0,
+        "missing_post_objects": [],
+        "partial_post_objects": [],
         "error": "",
     }
 
@@ -371,7 +402,9 @@ def rebuild_watchlist_entry(
         if not matched_disk:
             if atts:
                 summary["missing_posts"] += 1
+                summary["missing_only_files"] += len(atts)
                 summary["missing_files"] += len(atts)
+                summary["missing_post_objects"].append(post)
             continue
 
         # Pair each matched disk file to the best online attachment so `file_id` matches Downloader's exact format
@@ -379,23 +412,38 @@ def rebuild_watchlist_entry(
         paired_count = 0
         for df in matched_disk:
             used_paths.add(df["path"])
-            chosen_att = None
+            chosen_idx = -1
             for idx_a, att in enumerate(remaining_atts):
                 if df["filename_lower"] == att["name_lower"] or df["stripped_lower"] == att["name_lower"] or df["stripped_lower"] == att["stripped_lower"]:
-                    chosen_att = remaining_atts.pop(idx_a)
+                    chosen_idx = idx_a
                     break
-            if chosen_att is None:
+            if chosen_idx < 0:
                 # Converted format match (e.g. .png -> .webp/.avif or .mov -> .mp4)
                 for idx_a, att in enumerate(remaining_atts):
                     if df["stem_lower"] and att["stem_lower"] and df["stem_lower"] == att["stem_lower"]:
-                        chosen_att = remaining_atts.pop(idx_a)
+                        chosen_idx = idx_a
                         break
-            if chosen_att is None and remaining_atts:
+            if chosen_idx < 0 and remaining_atts:
                 # Same-extension positional fallback within the matched post folder
                 for idx_a, att in enumerate(remaining_atts):
                     if df["ext_lower"] and df["ext_lower"] == att["ext_lower"]:
-                        chosen_att = remaining_atts.pop(idx_a)
+                        chosen_idx = idx_a
                         break
+
+            chosen_att = remaining_atts[chosen_idx] if chosen_idx >= 0 else None
+            # If the API provides an exact byte size and the unconverted disk file has a different size,
+            # treat it as mismatched so it stays queued for repair instead of being marked intact.
+            is_size_mismatch = bool(
+                chosen_att is not None
+                and chosen_att.get("size", 0) > 0
+                and df["ext_lower"] == chosen_att.get("ext_lower")
+                and df["size"] != chosen_att["size"]
+            )
+            if is_size_mismatch:
+                continue
+
+            if chosen_idx >= 0:
+                remaining_atts.pop(chosen_idx)
 
             file_id = (
                 f"{pid}_{chosen_att['clean_rel']}"
@@ -424,11 +472,15 @@ def rebuild_watchlist_entry(
         summary["matched_posts"] += 1
         summary["matched_files"] += paired_count
         expected_cnt = len(atts)
-        if expected_cnt <= 0 or paired_count >= expected_cnt:
+        if expected_cnt <= 0 or not remaining_atts:
             summary["complete_posts"] += 1
         else:
+            gap = len(remaining_atts)
             summary["partial_posts"] += 1
-            summary["missing_files"] += max(0, expected_cnt - paired_count)
+            summary["partial_missing_files"] += gap
+            summary["missing_files"] += gap
+            missing_rels = {a["clean_rel"].lower() for a in remaining_atts}
+            summary["partial_post_objects"].append(_trim_post_to_missing_attachments(post, missing_rels))
 
     summary["unmatched_disk_files"] = max(0, len(disk_files) - len(used_paths))
 

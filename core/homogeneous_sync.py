@@ -21,7 +21,7 @@ from core.filter_options import (
     normalize_disk_sync_mode,
 )
 from core.folder_naming import is_creator_folder, pick_creator_folder
-from core.local_library_helpers import _MEDIA_EXTS, _POST_PREFIX_RE, _normalize_post_title
+from core.local_library_helpers import _MEDIA_EXTS, _POST_PREFIX_RE, _normalize_post_title, parse_post_folder_name
 from core.logger import logger
 from core.post_metadata_index import GLOBAL_POST_META_INDEX
 
@@ -379,11 +379,13 @@ def _scan_single_dir_into_index(artist_dir: str) -> Dict[str, Any]:
         cpid = str(pid or "").strip()
         cpub = str(pub or "").strip()[:10]
         nt = _normalize_post_title(title)
-        b = (
-            by_post_id.get(cpid)
-            or ((cpub and nt) and by_date_title.get((cpub, nt)))
-            or ((len(nt) >= 4) and by_title.get(nt))
-        )
+        b: Optional[Dict[str, Any]] = None
+        if cpid and cpid in by_post_id:
+            b = by_post_id[cpid]
+        elif cpub and nt and (cpub, nt) in by_date_title:
+            b = by_date_title[(cpub, nt)]
+        elif len(nt) >= 4 and nt in by_title:
+            b = by_title[nt]
         if b is None:
             b = {"paths": set(), "file_map": {}, "archived_count": 0, "has_folder": True, "folder": ""}
         if cpid:
@@ -400,11 +402,11 @@ def _scan_single_dir_into_index(artist_dir: str) -> Dict[str, Any]:
             post_dir = os.path.dirname(root) if (root != artist_dir and folder_base.lower() in _TYPE_DIRS_CANON) else root
             recs = GLOBAL_POST_META_INDEX.get_folder_records(post_dir) if post_dir != artist_dir else []
             pbase = os.path.basename(post_dir)
-            m_pref = _POST_PREFIX_RE.match(pbase) if post_dir != artist_dir else None
+            parsed_pub, parsed_pid, parsed_title = parse_post_folder_name(pbase) if post_dir != artist_dir else ("", "", "")
             def_rec = recs[0] if len(recs) == 1 else None
-            dpid = str(def_rec.post_id).strip() if (def_rec and getattr(def_rec, "post_id", "")) else (m_pref.group(2) if m_pref else "")
-            dtitle = str(def_rec.title).strip() if (def_rec and getattr(def_rec, "title", "")) else (m_pref.group(3) if m_pref else (pbase if post_dir != artist_dir else ""))
-            dpub = str(def_rec.published)[:10] if (def_rec and getattr(def_rec, "published", "")) else (m_pref.group(1) if (m_pref and m_pref.group(1)) else "")
+            dpid = str(def_rec.post_id).strip() if (def_rec and getattr(def_rec, "post_id", "")) else parsed_pid
+            dtitle = str(def_rec.title).strip() if (def_rec and getattr(def_rec, "title", "")) else parsed_title
+            dpub = str(def_rec.published)[:10] if (def_rec and getattr(def_rec, "published", "")) else parsed_pub
 
             for fn in files:
                 ext = os.path.splitext(fn)[1].lower()

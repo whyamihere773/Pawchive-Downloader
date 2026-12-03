@@ -38,6 +38,8 @@ Item {
     property int  rebuildTotal: 0
     property string rebuildCurrentName: ""
     property var  rebuildingArtists: ({})
+    property var  rebuildSummaries: ({})
+    property var  expandedRebuildMenus: ({})
     property string searchText: ""
     property string activeServiceFilter: "all"
     property bool showAddDialog: false
@@ -107,6 +109,21 @@ Item {
         }
         function onWatchlistArtistRebuilt(uid, svc, summaryMsg) {
             if (summaryMsg) resultToast.showCustom((summaryMsg.indexOf("failed") >= 0 || summaryMsg.indexOf("No local") >= 0 ? "⚠️ " : "✅ ") + summaryMsg)
+        }
+        function onWatchlistArtistRebuildSummary(uid, svc, summary) {
+            var key = uid + "_" + svc
+            var copy = Object.assign({}, root.rebuildSummaries)
+            if (summary && summary.hasGaps) {
+                copy[key] = summary
+            } else {
+                delete copy[key]
+                var mCopy = Object.assign({}, root.expandedRebuildMenus)
+                if (mCopy[key]) {
+                    delete mCopy[key]
+                    root.expandedRebuildMenus = mCopy
+                }
+            }
+            root.rebuildSummaries = copy
         }
         function onWatchlistFolderChangeRequested(uid, svc, name, oldDirs, newDir, count, sizeText) {
             folderChangeModal.open(uid, svc, name, oldDirs, newDir, count, sizeText)

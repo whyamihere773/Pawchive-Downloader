@@ -41,6 +41,9 @@ SmoothListView {
         readonly property string artistKey: artistUserId + "_" + artistService
         readonly property bool isArtistChecking: !!(watchListView.view.checkingArtists[artistKey])
         readonly property bool isArtistRebuilding: !!(watchListView.view.rebuildingArtists[artistKey])
+        readonly property var rebuildSummary: watchListView.view.rebuildSummaries[artistKey] || null
+        readonly property bool hasRebuildGaps: !!(rebuildSummary && rebuildSummary.hasGaps)
+        readonly property bool isRebuildMenuOpen: !!(watchListView.view.expandedRebuildMenus[artistKey])
         readonly property bool isExpanded: !!watchListView.view.expandedArtists[artistKey]
 
         // Date editing state
@@ -604,6 +607,85 @@ SmoothListView {
                     }
                 }
 
+                // Sync Missing & Partial Button (appears when Rebuild finds missing or mismatched posts)
+                Rectangle {
+                    objectName: "watchlistSyncGapsBtn"
+                    visible: entryCard.hasRebuildGaps
+                    height: 28
+                    implicitWidth: syncGapsRow.implicitWidth + 20
+                    radius: 6
+                    color: syncGapsMouse.pressed ? "#3B2406" : (syncGapsMouse.containsMouse ? "#452A08" : "#291A06")
+                    border.color: entryCard.isRebuildMenuOpen ? "#FBBF24" : (syncGapsMouse.containsMouse ? "#F59E0B" : "#D97706")
+                    border.width: 1.2
+                    Behavior on color { ColorAnimation { duration: 110 } }
+                    Behavior on border.color { ColorAnimation { duration: 110 } }
+                    scale: syncGapsMouse.pressed ? 0.94 : (syncGapsMouse.containsMouse ? 1.04 : 1.0)
+                    transformOrigin: Item.Center
+                    Behavior on scale {
+                        SpringAnimation { spring: 4.5; damping: 0.35; mass: 0.8; epsilon: 0.005 }
+                    }
+
+                    Row {
+                        id: syncGapsRow
+                        anchors.centerIn: parent
+                        spacing: 5
+                        Text {
+                            text: "⚠️"
+                            font.pixelSize: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            text: {
+                                var s = entryCard.rebuildSummary
+                                if (!s) return "Sync Missing & Partial"
+                                var p = s.partialPosts || 0
+                                var m = s.missingPosts || 0
+                                if (p > 0 && m > 0) return "Sync Missing & Partial (" + (p + m) + ")"
+                                if (p > 0) return "Fix Partial (" + p + ")"
+                                return "Download Missing (" + m + ")"
+                            }
+                            font.family: "Segoe UI, sans-serif"
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            color: "#FDE68A"
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            text: "▼"
+                            font.pixelSize: 8
+                            color: "#FBBF24"
+                            anchors.verticalCenter: parent.verticalCenter
+                            rotation: entryCard.isRebuildMenuOpen ? 180 : 0
+                            transformOrigin: Item.Center
+                            Behavior on rotation {
+                                SpringAnimation {
+                                    spring: 3.5
+                                    damping: 0.3
+                                    mass: 0.9
+                                    epsilon: 0.25
+                                }
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: syncGapsMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        ToolTip.visible: containsMouse
+                        ToolTip.delay: 250
+                        ToolTip.text: watchListView.view.tr(
+                            "watchlist_sync_gaps_tip",
+                            "Review rebuild breakdown and choose whether to download incomplete/mismatched posts, completely missing posts, or both"
+                        )
+                        onClicked: {
+                            var copy = Object.assign({}, watchListView.view.expandedRebuildMenus)
+                            copy[entryCard.artistKey] = !copy[entryCard.artistKey]
+                            watchListView.view.expandedRebuildMenus = copy
+                        }
+                    }
+                }
+
                 // Download New Posts Button
                 Rectangle {
                     height: 28
@@ -833,6 +915,11 @@ SmoothListView {
                 }
             }
 
+
+            WatchlistRebuildGapsDrawer {
+                card: entryCard
+                view: watchListView.view
+            }
 
             WatchlistReviewDrawer {
                 card: entryCard

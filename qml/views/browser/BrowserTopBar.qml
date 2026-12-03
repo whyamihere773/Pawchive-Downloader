@@ -487,6 +487,45 @@ Rectangle {
             }
         }
 
+        // ── Manual CoomerFans Verification Button ───────────────────
+        Rectangle {
+            id: cfVerifyChip
+            visible: !topBar.view.isLocalMode && topBar.view.activeProvider === "coomerfans"
+            height: 34
+            width: Math.min(topBarFlow.width, cfVerifyRow.implicitWidth + 16)
+            radius: 7
+            color: cfVerifyMouse.containsMouse ? "#3B1F2B" : "#22131C"
+            border.color: "#F472B6"
+            border.width: 1
+            Springy { hover: cfVerifyMouse.containsMouse; pressed: cfVerifyMouse.pressed }
+
+            Row {
+                id: cfVerifyRow
+                anchors.centerIn: parent
+                spacing: 5
+                Text { text: "🛡️"; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+                Text {
+                    text: "Verify"
+                    font.family: "Segoe UI, sans-serif"
+                    font.pixelSize: 11
+                    font.weight: Font.Bold
+                    color: "#FBCFE8"
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+            MouseArea {
+                id: cfVerifyMouse
+                objectName: "coomerFansVerifyBtn"
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                ToolTip.visible: containsMouse
+                ToolTip.delay: 250
+                ToolTip.text: "Open CoomerFans in the built-in window to complete human verification manually"
+                onClicked: if (topBar.view.bBridge) topBar.view.bBridge.openProviderWebLogin("coomerfans")
+            }
+        }
+
         // ── Refresh Button ──────────────────────────────────────────
         Rectangle {
             height: 34

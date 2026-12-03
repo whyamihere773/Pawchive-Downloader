@@ -9,6 +9,7 @@ Item {
     property var bridge: null
 
     readonly property string footerStyle: root.bridge ? String(root.bridge.pawchiveRateGuardFooterStyle || "micro") : "micro"
+    readonly property bool legacyActive: root.bridge ? Boolean(root.bridge.legacyThreadingEnabled) : false
     readonly property bool shown: root.footerStyle !== "hidden"
     readonly property var info: (root.bridge && root.bridge.pawchiveRateGuardInfo) ? root.bridge.pawchiveRateGuardInfo : ({})
     readonly property string curMode: root.bridge ? String(root.bridge.pawchiveRateGuardMode || "smart") : "smart"
@@ -68,6 +69,7 @@ Item {
     }
 
     readonly property string stateFullLabel: {
+        if (root.legacyActive) return "Disabled — Legacy Threading Engine Active"
         if (root.guardState === "paused_shield") return "Ban-Shield Auto-Paused (3 failed post-cooldown probes)"
         if (root.isCooling) return "Quiet Cooldown (" + root.cdRem.toFixed(1) + " seconds remaining, Wave " + Math.max(1, root.waveNum) + ")"
         if (root.guardState === "probing") return "Post-Cooldown Probe (1 test connection)"
@@ -78,6 +80,7 @@ Item {
     }
 
     readonly property string pillIcon: {
+        if (root.legacyActive) return "⚡"
         if (root.isCooling) return "⏳"
         if (root.isCaution) return "🟡"
         if (root.quotaCruise) return "🌊"
@@ -85,6 +88,7 @@ Item {
     }
 
     readonly property color dotColor: {
+        if (root.legacyActive) return "#F59E0B"
         if (root.isCooling) return "#EF4444"
         if (root.isCaution) return "#FBBF24"
         if (root.quotaCruise) return "#38BDF8"
@@ -93,6 +97,7 @@ Item {
     }
 
     readonly property color pillBgColor: {
+        if (root.legacyActive) return "#241908"
         if (root.isCooling) return "#2E1418"
         if (root.isCaution) return "#2E2414"
         if (root.quotaCruise) return "#0E2233"
@@ -101,6 +106,7 @@ Item {
     }
 
     readonly property color pillBorderColor: {
+        if (root.legacyActive) return "#B45309"
         if (root.isCooling) return "#EF4444"
         if (root.isCaution) return "#F59E0B"
         if (root.quotaCruise) return "#38BDF8"
@@ -109,6 +115,7 @@ Item {
     }
 
     readonly property color pillTextColor: {
+        if (root.legacyActive) return "#FDE68A"
         if (root.isCooling) return "#FCA5A5"
         if (root.isCaution) return "#FDE68A"
         if (root.quotaCruise) return "#7DD3FC"
@@ -210,6 +217,9 @@ Item {
                     color: root.pillTextColor
                     anchors.verticalCenter: parent.verticalCenter
                     text: {
+                        if (root.legacyActive) {
+                            return root.footerStyle === "full" ? "Legacy Threading Active (Governor Off)" : "Legacy"
+                        }
                         var liveS = root.fmtPaceShort(root.liveRpm)
                         var capS = root.fmtPaceShort(root.effRpm)
                         var cdS = Math.max(1, Math.round(root.cdRem)) + "s"
@@ -250,7 +260,7 @@ Item {
 
                 // Inline divider + secondary segment inside Unified Micro mode
                 Text {
-                    visible: root.footerStyle === "micro"
+                    visible: root.footerStyle === "micro" && !root.legacyActive
                     text: "|"
                     font.family: "Cascadia Code, Consolas, monospace"
                     font.pixelSize: 10
@@ -259,7 +269,7 @@ Item {
                 }
 
                 Text {
-                    visible: root.footerStyle === "micro"
+                    visible: root.footerStyle === "micro" && !root.legacyActive
                     font.family: "Cascadia Code, Consolas, monospace"
                     font.pixelSize: 10
                     font.weight: Font.Medium
@@ -486,7 +496,7 @@ Item {
                             { key: "manual", label: "🎛️ Manual" }
                         ]
                         delegate: Rectangle {
-                            readonly property bool active: root.curMode === modelData.key
+                            readonly property bool active: !root.legacyActive && root.curMode === modelData.key
                             Layout.fillWidth: true
                             height: 24
                             radius: 5
@@ -509,7 +519,14 @@ Item {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: if (root.bridge) root.bridge.pawchiveRateGuardMode = modelData.key
+                                onClicked: {
+                                    if (root.bridge) {
+                                        if (root.bridge.legacyThreadingEnabled) {
+                                            root.bridge.legacyThreadingEnabled = false
+                                        }
+                                        root.bridge.pawchiveRateGuardMode = modelData.key
+                                    }
+                                }
                             }
                         }
                     }

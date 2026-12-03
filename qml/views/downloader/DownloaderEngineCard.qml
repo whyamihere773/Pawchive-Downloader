@@ -5,16 +5,107 @@ import "../../components"
 
 CardSection {
     id: engineCard
+    objectName: "legacyThreadingEngineCard"
     required property var view
+    readonly property bool legacyActive: (engineCard.view && engineCard.view.bridge) ? Boolean(engineCard.view.bridge.legacyThreadingEnabled) : false
     Layout.fillWidth: true
-    title: engineCard.view.tr("card_concurrency_engine", "Concurrency & Threading Engine")
+    title: engineCard.view.tr("card_concurrency_engine", "Legacy Threading Engine")
     iconText: "⚡"
-    entranceOffsetY: engineCard.view.tabEntranceOffsetY * 1.25
+    entranceOffsetY: engineCard.view.tabEntranceOffsetY * 1.35
     entranceOpacity: engineCard.view.tabEntranceOpacity
 
     ColumnLayout {
         width: parent.width
         spacing: 12
+
+        // Opt-in Legacy Toggle Header Row
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 3
+
+                RowLayout {
+                    spacing: 8
+                    Text {
+                        text: engineCard.view.tr("opt_legacy_threading_title", "Use Legacy Threading Engine")
+                        font.family: "Segoe UI, sans-serif"
+                        font.pixelSize: 12
+                        font.bold: true
+                        color: engineCard.legacyActive ? "#FDE68A" : "#CBD5E1"
+                    }
+                    Rectangle {
+                        height: 18
+                        implicitWidth: legChipTxt.implicitWidth + 12
+                        radius: 9
+                        color: engineCard.legacyActive ? "#332108" : "#121826"
+                        border.color: engineCard.legacyActive ? "#F59E0B" : "#26334D"
+                        border.width: 1
+                        Text {
+                            id: legChipTxt
+                            anchors.centerIn: parent
+                            text: engineCard.legacyActive ? "ACTIVE" : "LEGACY • DISABLED"
+                            font.family: "Segoe UI, sans-serif"
+                            font.pixelSize: 9
+                            font.bold: true
+                            color: engineCard.legacyActive ? "#FCD34D" : "#64748B"
+                        }
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: engineCard.legacyActive
+                          ? engineCard.view.tr("opt_legacy_threading_on_desc", "Rate Governor is disabled. Manual worker count, Thread Lock, Adaptive Threading, and fixed download delay are in control.")
+                          : engineCard.view.tr("opt_legacy_threading_off_desc", "Disabled by default — Rate Guard & Anti-Ban Governor automatically manages concurrency and pacing across all sites. Enable this only if you prefer the older manual thread pool (disables the Rate Governor).")
+                    font.family: "Segoe UI, sans-serif"
+                    font.pixelSize: 10
+                    color: "#94A3B8"
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            StyledSwitch {
+                id: legacyEngineSwitch
+                objectName: "legacyThreadingSwitch"
+                checked: engineCard.legacyActive
+                onToggled: function(isChecked) {
+                    if (engineCard.view && engineCard.view.bridge) {
+                        engineCard.view.bridge.legacyThreadingEnabled = isChecked
+                    }
+                }
+            }
+        }
+
+        // Expandable Legacy Controls Container (Spring-animated collapse when disabled)
+        Item {
+            id: legacyControlsWrap
+            Layout.fillWidth: true
+            Layout.preferredHeight: engineCard.legacyActive ? (legacyControlsCol.implicitHeight + 4) : 0
+            visible: opacity > 0.01
+            opacity: engineCard.legacyActive ? 1.0 : 0.0
+            enabled: engineCard.legacyActive
+            clip: true
+
+            Behavior on Layout.preferredHeight {
+                SpringAnimation { spring: 3.8; damping: 0.36; mass: 0.85; epsilon: 0.5 }
+            }
+            Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+            ColumnLayout {
+                id: legacyControlsCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                spacing: 12
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: "#1E293B"
+                }
 
         // Worker threads row
         Flow {
@@ -518,6 +609,8 @@ CardSection {
                 color: "#64748B"
                 height: 32
                 verticalAlignment: Text.AlignVCenter
+            }
+        }
             }
         }
     }

@@ -407,6 +407,7 @@ class FilterOptions:
         download_revisions: bool = False,
         adaptive_threading: bool = False,
         threads_locked: bool = False,
+        legacy_threading_enabled: bool = False,
         auto_retry_at_end: bool = False,
         manga_mode: bool = False,
         filename_style: str = "post_title",
@@ -464,6 +465,7 @@ class FilterOptions:
         self.download_revisions = download_revisions
         self.adaptive_threading = adaptive_threading
         self.threads_locked = threads_locked
+        self.legacy_threading_enabled = bool(legacy_threading_enabled)
         self.auto_retry_at_end = auto_retry_at_end
         self.manga_mode = manga_mode
         self.filename_style = filename_style
@@ -524,6 +526,7 @@ class FilterOptions:
             "download_revisions": self.download_revisions,
             "adaptive_threading": self.adaptive_threading,
             "threads_locked": self.threads_locked,
+            "legacy_threading_enabled": self.legacy_threading_enabled,
             "auto_retry_at_end": self.auto_retry_at_end,
             "manga_mode": self.manga_mode,
             "filename_style": self.filename_style,
@@ -586,6 +589,7 @@ class FilterOptions:
             download_revisions=bool(d.get("download_revisions", False)),
             adaptive_threading=bool(d.get("adaptive_threading", False)),
             threads_locked=bool(d.get("threads_locked", False)),
+            legacy_threading_enabled=bool(d.get("legacy_threading_enabled", False)),
             auto_retry_at_end=bool(d.get("auto_retry_at_end", False)),
             manga_mode=bool(d.get("manga_mode", False)),
             filename_style=d.get("filename_style", "post_title"),

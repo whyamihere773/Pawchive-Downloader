@@ -53,6 +53,13 @@ class DownloaderRetriesPacingMixin:
         task._cached_host_url = cur_url
         return h
 
+    def _is_rate_guard_active(self, options=None) -> bool:
+        """Return True when the Rate Governor is active (False when Legacy Threading Engine is opted in)."""
+        opt = options if options is not None else getattr(self, "current_options", None)
+        if opt is not None and getattr(opt, "legacy_threading_enabled", False):
+            return False
+        return bool(getattr(self, "rate_guard_enabled", True))
+
     def _sync_cooldown_mirrors_unlocked(self) -> None:
         """If external caller/test reset `_rate_limit_cooldown_until` to 0, clear stale host cooldowns."""
         if self._rate_limit_cooldown_until <= 0.0:
@@ -68,7 +75,8 @@ class DownloaderRetriesPacingMixin:
     def get_host_cooldown_until(self, host: str = "") -> float:
         """Return active cooldown expiry timestamp applying to `host` (domain-wide for *.pawchive.pw)."""
         h = (host or "").strip().lower()
-        gov = getattr(self, "pawchive_governor", None)
+        rg_on = self._is_rate_guard_active()
+        gov = getattr(self, "pawchive_governor", None) if rg_on else None
         with self._rate_limit_lock:
             self._sync_cooldown_mirrors_unlocked()
             unscoped = getattr(self, "_unscoped_cooldown_until", 0.0)
@@ -77,7 +85,16 @@ class DownloaderRetriesPacingMixin:
                 return max(unscoped, self._rate_limit_cooldown_until, gov_cd)
             if "pawchive.pw" in h and gov is not None:
                 return max(unscoped, gov.get_cooldown_until(), self._host_cooldown_until.get(h, 0.0))
-            return max(unscoped, self._host_cooldown_until.get(h, 0.0))
+            site_cd = 0.0
+            if rg_on and h:
+                try:
+                    from core.rate_governor_registry import rate_governor_registry
+                    sgov = rate_governor_registry.get_for_host(h)
+                    if sgov is not None:
+                        site_cd = sgov.get_cooldown_until()
+                except Exception:
+                    pass
+            return max(unscoped, site_cd, self._host_cooldown_until.get(h, 0.0))
 
     def is_host_cooling_down(self, host: str, now: Optional[float] = None) -> bool:
         ts = time.time() if now is None else now
@@ -313,7 +330,7 @@ class DownloaderRetriesPacingMixin:
         gov = getattr(self, "pawchive_governor", None)
 
         # Pawchive domain-wide Two-Layer Governor path (handles shared IP + per-node calibration & Ban-Shield)
-        if h and "pawchive.pw" in h and gov is not None:
+        if h and "pawchive.pw" in h and gov is not None and self._is_rate_guard_active():
             with self._rate_limit_lock:
                 self._sync_cooldown_mirrors_unlocked()
             info = gov.on_429(host=h, retry_after=retry_after)
@@ -414,6 +431,8 @@ class DownloaderRetriesPacingMixin:
         """Two-Layer (Per-Node + Master *.pawchive.pw IP) pacer delegated to `PawchiveRateGovernor`."""
         if self._wait_if_globally_paused(task) is not None:
             return False
+        if not self._is_rate_guard_active():
+            return True
 
         host = extract_url_host(url)
         if "pawchive.pw" not in host:

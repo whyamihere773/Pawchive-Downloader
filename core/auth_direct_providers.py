@@ -124,6 +124,44 @@ DIRECT_AUTH_PROVIDERS: Dict[str, Dict[str, Any]] = {
     },
 }
 
+CLOUD_AUTH_PROVIDERS: Dict[str, Dict[str, Any]] = {
+    "mega": {
+        "id": "mega",
+        "name": "MEGA.nz",
+        "domain": "mega.nz",
+        "mirror_domains": ["mega.nz", "mega.co.nz", "mega.io"],
+        "icon": "☁️",
+        "category": "Cloud Storage",
+        "auth_type": "account",
+        "supports_credentials_login": True,
+        "supports_mfa": True,
+        "supports_web_login": True,
+        "supports_browser_import": False,
+        "supports_manual_cookie": False,
+        "supports_test_connection": True,
+        "fields": [
+            {
+                "key": "username",
+                "label": "MEGA Email",
+                "placeholder": "MEGA.nz account email...",
+                "is_secret": False,
+            },
+            {
+                "key": "password",
+                "label": "Password",
+                "placeholder": "MEGA.nz password...",
+                "is_secret": True,
+            },
+        ],
+        "features": [
+            "In-app MEGA.nz Sign-In window (handles 2FA & security verification)",
+            "Higher transfer quotas for file & folder downloads",
+            "Authenticated HTTPS streaming AES-CTR decryption",
+        ],
+        "help_tip": "Click 'Sign In' to log in via the official in-app MEGA.nz window (recommended — handles 2FA & MEGA's anti-bot verification automatically). Only your encrypted session token is stored in the DPAPI vault.",
+    },
+}
+
 
 def cookie_domains_for_provider(provider_id: str) -> List[str]:
     """Return domain filters for scoped browser cookie extraction."""

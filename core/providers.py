@@ -126,6 +126,25 @@ def alternative_url(url: str) -> str:
 
 _RUNTIME_COOKIES_LOCK = threading.Lock()
 _RUNTIME_COOKIES: Dict[str, Dict[str, str]] = {}
+_RUNTIME_USER_AGENTS: Dict[str, str] = {}
+
+
+def set_runtime_user_agent(provider: str, user_agent: str) -> None:
+    """Store in-memory matched User-Agent for a provider (e.g. after in-app verification)."""
+    pid = (provider or "").strip().lower()
+    ua = (user_agent or "").strip()
+    if not pid or not ua:
+        return
+    with _RUNTIME_COOKIES_LOCK:
+        _RUNTIME_USER_AGENTS[pid] = ua
+
+
+def get_runtime_user_agent(provider: str) -> str:
+    pid = (provider or "").strip().lower()
+    if not pid:
+        return ""
+    with _RUNTIME_COOKIES_LOCK:
+        return _RUNTIME_USER_AGENTS.get(pid, "")
 
 
 def set_runtime_cookies(provider: str, cookies: Dict[str, str]) -> bool:
@@ -222,10 +241,13 @@ def cookie_for_url(url: str, general_cookie: str = "") -> str:
 
 
 def user_agent_for_url(url: str) -> str:
-    """Return the matched User-Agent saved during direct-platform login, if any."""
+    """Return the matched User-Agent saved during direct-platform login or CoomerFans verification, if any."""
     provider = provider_for_host(url)
-    if provider not in DIRECT_PROVIDERS:
+    if provider not in DIRECT_PROVIDERS and provider != COOMERFANS:
         return ""
+    rt_ua = get_runtime_user_agent(provider)
+    if rt_ua:
+        return rt_ua
     try:
         from core.auth_manager import auth_manager
         return (auth_manager.get_credential(provider, "user_agent") or "").strip()

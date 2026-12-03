@@ -568,16 +568,21 @@ Item {
 
             Text {
                 Layout.alignment: Qt.AlignHCenter
-                text: "🔐"
+                text: creatorsGridPane.view.activeProvider === "coomerfans" ? "🛡️" : "🔐"
                 font.pixelSize: 30
             }
             Text {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: (creatorsGridPane.view.bBridge && creatorsGridPane.view.bBridge.activeService === "favorites")
-                      ? ("Sign in to " + creatorsGridPane.view.activeProviderDisplayName + " to view your favorited creators")
-                      : ("Sign in to " + creatorsGridPane.view.activeProviderDisplayName + " required")
+                text: {
+                    if (creatorsGridPane.view.activeProvider === "coomerfans") {
+                        return "CoomerFans verification required"
+                    }
+                    return (creatorsGridPane.view.bBridge && creatorsGridPane.view.bBridge.activeService === "favorites")
+                           ? ("Sign in to " + creatorsGridPane.view.activeProviderDisplayName + " to view your favorited creators")
+                           : ("Sign in to " + creatorsGridPane.view.activeProviderDisplayName + " required")
+                }
                 font.family: "Segoe UI, sans-serif"
                 font.pixelSize: 15
                 font.weight: Font.Bold
@@ -607,7 +612,9 @@ Item {
                     Text {
                         id: authPromptBtnTxt
                         anchors.centerIn: parent
-                        text: "🔑 Log In to " + creatorsGridPane.view.activeProviderDisplayName
+                        text: creatorsGridPane.view.activeProvider === "coomerfans"
+                              ? "🛡️ Verify CoomerFans"
+                              : ("🔑 Log In to " + creatorsGridPane.view.activeProviderDisplayName)
                         font.family: "Segoe UI, sans-serif"
                         font.pixelSize: 12
                         font.weight: Font.Bold
@@ -621,10 +628,14 @@ Item {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (creatorsGridPane.view.bBridge) {
-                                creatorsGridPane.view.openProviderLoginModal(
-                                    creatorsGridPane.view.bBridge.activeProvider,
-                                    creatorsGridPane.view.bBridge.activeService === "favorites" ? "favorites" : ""
-                                )
+                                if (creatorsGridPane.view.bBridge.activeProvider === "coomerfans") {
+                                    creatorsGridPane.view.bBridge.openProviderWebLogin("coomerfans")
+                                } else {
+                                    creatorsGridPane.view.openProviderLoginModal(
+                                        creatorsGridPane.view.bBridge.activeProvider,
+                                        creatorsGridPane.view.bBridge.activeService === "favorites" ? "favorites" : ""
+                                    )
+                                }
                             }
                         }
                     }

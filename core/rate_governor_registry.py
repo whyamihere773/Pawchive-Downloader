@@ -29,13 +29,18 @@ from core.logger import logger
 from core.pawchive_rate_governor import PawchiveRateGovernor
 from core.pawchive_rate_persistence import normalize_rate_guard_mode
 from core.providers import (
+    COOMER,
+    COOMERFANS,
+    CUMST,
     FANBOX,
+    KEMONO,
     PATREON,
     PAWCHIVE,
     SUBSCRIBESTAR,
     SUBSCRIBESTAR_ADULT,
     provider_for_host,
 )
+from urllib.parse import urlparse
 
 
 DIRECT_PROVIDER_PRESETS: Dict[str, Dict[str, Dict[str, float]]] = {
@@ -126,6 +131,86 @@ DIRECT_PROVIDER_PRESETS: Dict[str, Dict[str, Dict[str, float]]] = {
 }
 DIRECT_PROVIDER_PRESETS[SUBSCRIBESTAR_ADULT] = DIRECT_PROVIDER_PRESETS[SUBSCRIBESTAR]
 
+_GENERIC_SITE_PRESET: Dict[str, Dict[str, float]] = {
+    "smart": {
+        "start_rpm": 36.0,
+        "floor_rpm": 12.0,
+        "quota_floor_rpm": 4.0,
+        "max_rpm": 50.0,
+        "safety_ratio": 0.85,
+        "start_streams": 3.0,
+        "min_streams": 1.0,
+        "max_streams": 5.0,
+        "base_cd": 20.0,
+        "api_min_gap": 0.20,
+        "api_jitter": 0.10,
+    },
+    "cautious": {
+        "start_rpm": 20.0,
+        "floor_rpm": 8.0,
+        "quota_floor_rpm": 4.0,
+        "max_rpm": 28.0,
+        "safety_ratio": 0.75,
+        "start_streams": 2.0,
+        "min_streams": 1.0,
+        "max_streams": 2.0,
+        "base_cd": 30.0,
+        "api_min_gap": 0.60,
+        "api_jitter": 0.25,
+    },
+}
+
+DIRECT_PROVIDER_PRESETS[CUMST] = _GENERIC_SITE_PRESET
+DIRECT_PROVIDER_PRESETS[COOMERFANS] = {
+    "smart": {
+        "start_rpm": 28.0,
+        "floor_rpm": 10.0,
+        "quota_floor_rpm": 4.0,
+        "max_rpm": 38.0,
+        "safety_ratio": 0.82,
+        "start_streams": 3.0,
+        "min_streams": 1.0,
+        "max_streams": 4.0,
+        "base_cd": 25.0,
+        "api_min_gap": 0.25,
+        "api_jitter": 0.15,
+    },
+    "cautious": {
+        "start_rpm": 16.0,
+        "floor_rpm": 8.0,
+        "quota_floor_rpm": 4.0,
+        "max_rpm": 22.0,
+        "safety_ratio": 0.72,
+        "start_streams": 2.0,
+        "min_streams": 1.0,
+        "max_streams": 2.0,
+        "base_cd": 35.0,
+        "api_min_gap": 0.75,
+        "api_jitter": 0.30,
+    },
+}
+DIRECT_PROVIDER_PRESETS[KEMONO] = _GENERIC_SITE_PRESET
+DIRECT_PROVIDER_PRESETS[COOMER] = _GENERIC_SITE_PRESET
+
+
+def _extract_root_site_key(host_or_url: str) -> Tuple[str, str]:
+    """Derive a stable `(provider_id, root_domain)` pair for any generic HTTP host."""
+    raw = (host_or_url or "").strip().lower()
+    if "://" in raw:
+        raw = urlparse(raw).netloc
+    h = raw.split("@")[-1].split(":")[0].strip(".")
+    if not h or h in ("localhost", "127.0.0.1"):
+        return "", ""
+    parts = [p for p in h.split(".") if p]
+    if len(parts) < 2:
+        return "", ""
+    if len(parts) >= 3 and parts[-2] in ("co", "com", "org", "net") and len(parts[-1]) == 2:
+        root = ".".join(parts[-3:])
+    else:
+        root = ".".join(parts[-2:])
+    key = root.replace(".", "_")
+    return key, root
+
 
 class ProviderRateGovernor(PawchiveRateGovernor):
     """
@@ -179,10 +264,8 @@ class ProviderRateGovernor(PawchiveRateGovernor):
 
     def is_api_host(self, host: str) -> bool:
         h = (host or "").strip().lower()
-        if not h:
+        if not h or not self._api_hosts:
             return False
-        if not self._api_hosts:
-            return self.matches_host(h)
         return any(h == ah or h.endswith("." + ah) for ah in self._api_hosts)
 
     # ── Auth-Expired Circuit Breaker ──────────────────────────────────────────
@@ -362,11 +445,29 @@ class RateGovernorRegistry:
         self._lock = threading.RLock()
         self._data_dir = data_dir
         self._governors: Dict[str, PawchiveRateGovernor] = {}
+        self._enabled: bool = True
         self._mode: str = "smart"
         self._manual_rpm: float = 24.0
         self._manual_max_streams: int = 3
         self._manual_cooldown_s: int = 40
         self._on_state_changed: Optional[Callable[[str], None]] = None
+
+    @property
+    def is_enabled(self) -> bool:
+        return bool(self._enabled)
+
+    def set_enabled(self, enabled: bool) -> None:
+        with self._lock:
+            self._enabled = bool(enabled)
+
+    def recalibrate_all(self) -> None:
+        with self._lock:
+            govs = list(self._governors.values())
+        for gov in govs:
+            try:
+                gov.recalibrate()
+            except Exception:
+                pass
 
     def configure(
         self,
@@ -393,7 +494,7 @@ class RateGovernorRegistry:
                 self._on_state_changed = on_state_changed
             for pid, gov in self._governors.items():
                 if pid != PAWCHIVE:
-                    gov.configure_mode(
+                    gov.configure(
                         mode=self._mode,
                         manual_rpm=self._manual_rpm,
                         manual_max_streams=self._manual_max_streams,
@@ -443,11 +544,44 @@ class RateGovernorRegistry:
             self._governors[pid] = gov
             return gov
 
+    def get(self, provider_id: str) -> Optional[PawchiveRateGovernor]:
+        """Alias for `get_for_provider`."""
+        return self.get_for_provider(provider_id)
+
     def get_for_host(self, host_or_url: str) -> Optional[PawchiveRateGovernor]:
         pid = provider_for_host(host_or_url)
         if not pid:
             return None
         return self.get_for_provider(pid)
+
+    def get_or_create_for_host(self, host_or_url: str) -> Optional[PawchiveRateGovernor]:
+        """Return the isolated governor for ANY HTTP site (known provider or dynamic per-domain fallback)."""
+        known = self.get_for_host(host_or_url)
+        if known is not None:
+            return known
+        key, root = _extract_root_site_key(host_or_url)
+        if not key or not root:
+            return None
+        with self._lock:
+            existing = self._governors.get(key)
+            if existing is not None:
+                return existing
+            cb = (lambda p=key: self._on_state_changed(p)) if self._on_state_changed else None
+            gov = ProviderRateGovernor(
+                provider_id=key,
+                display_name=root,
+                host_suffixes=(root,),
+                api_hosts=(),
+                presets=_GENERIC_SITE_PRESET,
+                persist_path=self._persist_path_for(key),
+                mode=self._mode,
+                manual_rpm=self._manual_rpm,
+                manual_max_streams=self._manual_max_streams,
+                manual_cooldown_s=self._manual_cooldown_s,
+                on_state_changed=cb,
+            )
+            self._governors[key] = gov
+            return gov
 
     def clear_auth_expired(self, provider_id: str) -> None:
         gov = self.get_for_provider(provider_id)
@@ -479,6 +613,26 @@ _DIRECT_GOVERNOR_SPECS: Dict[str, Dict[str, Any]] = {
         "name": "SubscribeStar Adult",
         "hosts": ("subscribestar.adult",),
         "api_hosts": ("subscribestar.adult", "www.subscribestar.adult"),
+    },
+    CUMST: {
+        "name": "cum.st",
+        "hosts": ("cum.st",),
+        "api_hosts": (),
+    },
+    COOMERFANS: {
+        "name": "CoomerFans",
+        "hosts": ("coomerfans.com",),
+        "api_hosts": (),
+    },
+    KEMONO: {
+        "name": "Kemono",
+        "hosts": ("kemono.cr", "kemono.su", "kemono.party"),
+        "api_hosts": (),
+    },
+    COOMER: {
+        "name": "Coomer",
+        "hosts": ("coomer.st", "coomer.su", "coomer.party"),
+        "api_hosts": (),
     },
 }
 

@@ -187,8 +187,9 @@ class DownloaderUrlPostprocessMixin(PawchiveTempResolverMixin):
             with self._verified_hash_lock:
                 self._verified_hash_paths[v_sha] = (task.target_path, webp_qual)
 
-        # Thread cooldown delay to avoid CDN rate limiting (429)
-        if options.download_delay > 0 and not self._cancel_event.is_set():
+        # Legacy fixed per-thread cooldown delay (only active when Legacy Threading Engine is enabled;
+        # when Rate Governor is active it manages per-site pacing automatically).
+        if getattr(options, "legacy_threading_enabled", False) and options.download_delay > 0 and not self._cancel_event.is_set():
             self._sleep_interruptible(task, options.download_delay)
         return True, "Success"
 

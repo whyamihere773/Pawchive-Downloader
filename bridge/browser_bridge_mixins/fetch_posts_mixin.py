@@ -20,13 +20,13 @@ from core.logger import logger
 class BrowserFetchPostsMixin(BrowserSignalsMixin):
     """Handles async catalog fetching, creator profiles, post details, and remote media proxying."""
 
-    def _annotate_items(self, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """Annotates creator/post dicts with `is_marked` and `is_on_disk` status."""
+    def _annotate_items(self, items: List[Dict[str, Any]], *, check_disk: bool = True) -> List[Dict[str, Any]]:
+        """Annotates creator/post dicts with `is_marked` and (optionally) `is_on_disk` status."""
         out = []
         for it in items:
             copy = dict(it)
             copy["is_marked"] = self._mark_manager.has_key(copy.get("key", ""))
-            if self._browser_mode == "online" and copy.get("item_type") == "creator":
+            if check_disk and self._browser_mode == "online" and copy.get("item_type") == "creator":
                 on_disk, local_posts, drives = self._local_library.is_creator_on_disk(
                     copy.get("service", ""),
                     copy.get("creator_id", ""),
@@ -97,7 +97,7 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
                             res = prov.list_creators(
                                 query=q, service=svc, tag=tag, sort=sort_by, offset=offset, limit=page_sz, cancel_event=cancel
                             )
-                        annotated = self._annotate_items(res.items)
+                        annotated = self._annotate_items(res.items, check_disk=False)
                         total = res.total
                         has_more = res.has_more
                         err = res.error
@@ -132,6 +132,49 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
                         self.activeProviderAuthChanged.emit()
                         if self._active_service == "favorites":
                             self.loginPromptRequested.emit(self._active_provider, "favorites")
+
+                    # Online Mode: apply local on-disk creator highlights asynchronously so the grid renders immediately
+                    if target != "posts" and annotated:
+                        base_creators = [dict(it) for it in annotated]
+
+                        def _creator_disk_worker():
+                            if gen != self._req_gen or cancel.is_set():
+                                return
+                            try:
+                                patched = []
+                                any_on_disk = False
+                                for c_item in base_creators:
+                                    if gen != self._req_gen or cancel.is_set():
+                                        return
+                                    copy = dict(c_item)
+                                    if copy.get("item_type") == "creator":
+                                        on_disk, local_posts, drives = self._local_library.is_creator_on_disk(
+                                            copy.get("service", ""),
+                                            copy.get("creator_id", ""),
+                                            copy.get("name", ""),
+                                        )
+                                        copy["is_on_disk"] = on_disk
+                                        if on_disk:
+                                            any_on_disk = True
+                                            copy["local_post_count"] = local_posts
+                                            copy["local_drives"] = drives
+                                    patched.append(copy)
+                            except Exception as dex:
+                                logger.debug(f"[BrowserBridge] Creator disk status scan skipped: {dex}", category="archive")
+                                return
+                            if not any_on_disk or gen != self._req_gen or cancel.is_set():
+                                return
+
+                            def _apply_creator_disk():
+                                if gen != self._req_gen:
+                                    return
+                                for item in patched:
+                                    item["is_marked"] = self._mark_manager.has_key(item.get("key", ""))
+                                self._creators_model.set_creators(patched)
+
+                            self._callOnGui.emit(_apply_creator_disk)
+
+                        threading.Thread(target=_creator_disk_worker, daemon=True, name="BrowserCreatorDiskWorker").start()
 
             self._callOnGui.emit(_deliver)
 
@@ -274,13 +317,14 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
                         offset=off,
                         limit=50,
                     )
-                    annotated = self._annotate_items(posts)
+                    annotated = self._annotate_items(posts, check_disk=False)
                     has_more = (off + len(annotated)) < total
                     err = ""
+                    auth_req = False
                 else:
                     prov = browser_registry.get_provider(str(creator.get("provider_id") or self._active_provider))
                     if not prov:
-                        annotated, total, has_more, err = [], 0, False, "Provider not found"
+                        annotated, total, has_more, err, auth_req = [], 0, False, "Provider not found", False
                     else:
                         page_sz = max(1, int(prov.capabilities().page_size or 50))
                         if section == "dms":
@@ -308,12 +352,13 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
                                 fav_keys = prov.get_favorite_creator_keys()
                             except Exception:
                                 fav_keys = None
-                        annotated = self._annotate_items(res.items)
+                        annotated = self._annotate_items(res.items, check_disk=False)
                         total = res.total
                         has_more = res.has_more
                         err = res.error
+                        auth_req = bool(res.auth_required)
             except Exception as e:
-                annotated, total, has_more, err, fav_keys = [], 0, False, str(e), None
+                annotated, total, has_more, err, auth_req, fav_keys = [], 0, False, str(e), False, None
 
             def _deliver():
                 if gen != self._req_gen:
@@ -337,6 +382,7 @@ class BrowserFetchPostsMixin(BrowserSignalsMixin):
                 self._creator_posts_total = total
                 self._creator_posts_has_more = has_more
                 self._error_message = err
+                self._auth_required = auth_req
                 self._is_loading = False
                 unit = "DM(s)" if (mode != "local" and section == "dms") else "post(s)"
                 self._status_text = err if err else f"Loaded {len(annotated)} of {total:,} {unit}"

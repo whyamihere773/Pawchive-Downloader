@@ -597,7 +597,9 @@ Rectangle {
                     Text {
                         id: authBtnTxt
                         anchors.centerIn: parent
-                        text: "🔑 Log In to " + root.activeProviderDisplayName
+                        text: root.activeProvider === "coomerfans"
+                              ? "🛡️ Verify CoomerFans"
+                              : ("🔑 Log In to " + root.activeProviderDisplayName)
                         font.family: "Segoe UI, sans-serif"
                         font.pixelSize: 11
                         font.weight: Font.Bold
@@ -611,10 +613,14 @@ Rectangle {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (root.bBridge) {
-                                root.openProviderLoginModal(
-                                    root.bBridge.activeProvider,
-                                    root.bBridge.activeService === "favorites" ? "favorites" : ""
-                                )
+                                if (root.bBridge.activeProvider === "coomerfans") {
+                                    root.bBridge.openProviderWebLogin("coomerfans")
+                                } else {
+                                    root.openProviderLoginModal(
+                                        root.bBridge.activeProvider,
+                                        root.bBridge.activeService === "favorites" ? "favorites" : ""
+                                    )
+                                }
                             }
                         }
                     }
