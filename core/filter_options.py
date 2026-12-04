@@ -427,6 +427,7 @@ class FilterOptions:
         min_file_size: str = "",
         max_file_size: str = "",
         write_audio_metadata: bool = False,
+        set_file_mtime_to_post_date: bool = False,
         fallback_to_thumbnails: bool = False,
         redownload_small_files: bool = False,
         exact_extensions: str = "",
@@ -484,6 +485,7 @@ class FilterOptions:
         self.min_file_size = normalize_size_str(min_file_size) if min_file_size else ""
         self.max_file_size = normalize_size_str(max_file_size) if max_file_size else ""
         self.write_audio_metadata = bool(write_audio_metadata)
+        self.set_file_mtime_to_post_date = bool(set_file_mtime_to_post_date)
         self.fallback_to_thumbnails = bool(fallback_to_thumbnails)
         self.redownload_small_files = bool(redownload_small_files)
         self.skip_retry_404 = bool(skip_retry_404)
@@ -545,6 +547,7 @@ class FilterOptions:
             "min_file_size": self.min_file_size,
             "max_file_size": self.max_file_size,
             "write_audio_metadata": self.write_audio_metadata,
+            "set_file_mtime_to_post_date": self.set_file_mtime_to_post_date,
             "fallback_to_thumbnails": self.fallback_to_thumbnails,
             "redownload_small_files": self.redownload_small_files,
             "exact_extensions": self.exact_extensions,
@@ -608,6 +611,7 @@ class FilterOptions:
             min_file_size=d.get("min_file_size", ""),
             max_file_size=d.get("max_file_size", ""),
             write_audio_metadata=bool(d.get("write_audio_metadata", False)),
+            set_file_mtime_to_post_date=bool(d.get("set_file_mtime_to_post_date", False)),
             fallback_to_thumbnails=bool(d.get("fallback_to_thumbnails", False)),
             redownload_small_files=bool(d.get("redownload_small_files", False)),
             exact_extensions=d.get("exact_extensions", ""),

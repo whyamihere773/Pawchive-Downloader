@@ -608,6 +608,11 @@ class DownloaderTaskBuilderMixin:
             )
 
             post_tasks = new_tasks[post_task_start:]
+            if post_tasks and raw_published:
+                pub_str = str(raw_published).strip()
+                for pt in post_tasks:
+                    if not getattr(pt, "post_published_at", ""):
+                        pt.post_published_at = pub_str
             if passwords and post_tasks:
                 try:
                     from core.archive_password_manager import archive_password_manager

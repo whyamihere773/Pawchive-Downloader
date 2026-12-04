@@ -270,6 +270,13 @@ class DownloaderUrlPostprocessMixin(PawchiveTempResolverMixin):
                     self.downloaded_bytes += src_sz
                 if options and getattr(options, "write_sidecars", False):
                     self._write_sidecar_metadata(task, options)
+                if options and getattr(options, "set_file_mtime_to_post_date", False):
+                    from core.file_timestamp import apply_post_timestamp_to_file
+                    apply_post_timestamp_to_file(
+                        task.target_path,
+                        getattr(task, "post_published_at", ""),
+                        getattr(task, "post_date", ""),
+                    )
                 logger.info(
                     f"⚡ Instant local SHA-256 copy (0 HTTP requests): '{task.filename}' ({src_sz / (1024*1024):.2f} MB)",
                     category="file",
@@ -457,6 +464,15 @@ class DownloaderUrlPostprocessMixin(PawchiveTempResolverMixin):
         # 3. Metadata sidecars (Hydrus Network, Eagle, Booru taggers)
         if getattr(options, "write_sidecars", False):
             self._write_sidecar_metadata(task, options)
+
+        # 4. Set OS created/modified timestamps to the post's published date/time (e.g. for Immich)
+        if getattr(options, "set_file_mtime_to_post_date", False):
+            from core.file_timestamp import apply_post_timestamp_to_file
+            apply_post_timestamp_to_file(
+                task.target_path,
+                getattr(task, "post_published_at", ""),
+                getattr(task, "post_date", ""),
+            )
 
     def _write_sidecar_metadata(self, task: DownloadTask, options: FilterOptions):
         """Generates companion metadata sidecars (.json / .txt) for external gallery software."""

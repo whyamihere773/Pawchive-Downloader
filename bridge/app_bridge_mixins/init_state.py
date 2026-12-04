@@ -212,6 +212,7 @@ def init_bridge_core_state(self) -> None:
     self._compress_webp = saved_settings.get("compress_webp", False)
     self._webp_quality = str(saved_settings.get("webp_quality", "balanced"))
     self._write_audio_metadata = bool(saved_settings.get("write_audio_metadata", False))
+    self._set_file_mtime_to_post_date = bool(saved_settings.get("set_file_mtime_to_post_date", False))
     self._keep_duplicates = saved_settings.get("keep_duplicates", False)
     self._last_archive_emit_time: float = 0.0
     self._archive_rebuilder: Optional[ArchiveRebuilder] = None

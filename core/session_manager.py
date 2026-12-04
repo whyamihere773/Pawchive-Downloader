@@ -252,6 +252,8 @@ class SessionManager:
             "pawchive_manual_streams": 3,
             "pawchive_manual_cooldown": 40,
             "legacy_threading_enabled": False,
+            "set_file_mtime_to_post_date": False,
+            "updater_proxy_url": "",
         }
 
         if os.path.exists(self.settings_file):

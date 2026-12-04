@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Window
 import QtQuick.Layouts
 
@@ -20,8 +21,22 @@ Window {
     readonly property color danger: "#EF4444"
     readonly property color warning: "#F59E0B"
     readonly property bool running: upd.phase === "running"
+    readonly property bool hasProxy: (upd.proxyUrl || "").length > 0
+    property bool proxyOpen: false
     readonly property color tone: upd.phase === "error" ? (upd.code === "cancelled" ? warning : danger)
                                 : (running ? primary : success)
+
+    Connections {
+        target: upd
+        function onChanged() {
+            if (upd.phase === "error" && upd.code === "network") {
+                win.proxyOpen = true
+            }
+            if (!proxyInput.activeFocus) {
+                proxyInput.text = upd.proxyUrl || ""
+            }
+        }
+    }
 
     function activeIndex() {
         var s = upd.stepStates
@@ -341,6 +356,123 @@ Window {
 
                     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#222A3A" }
 
+                    // Spring-animated Proxy Configuration Panel (auto-opens on network/timeout error)
+                    Rectangle {
+                        id: proxyPanel
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: win.proxyOpen ? (proxyPanelCol.implicitHeight + 18) : 0
+                        visible: opacity > 0.01
+                        opacity: win.proxyOpen ? 1.0 : 0.0
+                        clip: true
+                        radius: 8
+                        color: "#0C111C"
+                        border.color: proxyInput.activeFocus ? win.primary : "#26334D"
+                        border.width: 1
+
+                        Behavior on Layout.preferredHeight {
+                            SpringAnimation { spring: 4.0; damping: 0.36; mass: 0.85; epsilon: 0.5 }
+                        }
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                        ColumnLayout {
+                            id: proxyPanelCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 9
+                            spacing: 6
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "HTTPS / HTTP / SOCKS5 Proxy (enter a port like 7890 or full URL):"
+                                font.family: win.ff; font.pixelSize: 11; color: "#94A3B8"
+                                wrapMode: Text.WordWrap
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 32
+                                    radius: 7
+                                    color: "#080B12"
+                                    border.color: proxyInput.activeFocus ? win.primary : "#253047"
+                                    border.width: proxyInput.activeFocus ? 1.5 : 1
+                                    clip: true
+
+                                    TextInput {
+                                        id: proxyInput
+                                        objectName: "updaterWindowProxyInput"
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        verticalAlignment: TextInput.AlignVCenter
+                                        font.family: win.mono
+                                        font.pixelSize: 11
+                                        color: "#F1F5F9"
+                                        selectionColor: "#0284C7"
+                                        selectedTextColor: "#FFFFFF"
+                                        selectByMouse: true
+                                        clip: true
+                                        text: upd.proxyUrl || ""
+                                        property bool _hadFocus: false
+                                        onActiveFocusChanged: {
+                                            if (activeFocus) {
+                                                Qt.callLater(function() { proxyInput.selectAll() })
+                                            }
+                                        }
+                                        Keys.onReturnPressed: upd.applyProxyAndRetry(text)
+                                        Keys.onEnterPressed: upd.applyProxyAndRetry(text)
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            acceptedButtons: Qt.RightButton
+                                            cursorShape: Qt.IBeamCursor
+                                            onClicked: (mouse) => {
+                                                proxyInput.forceActiveFocus()
+                                                proxyCtxMenu.popup()
+                                            }
+                                        }
+
+                                        Menu {
+                                            id: proxyCtxMenu
+                                            MenuItem { text: "Cut"; enabled: proxyInput.selectedText.length > 0; onTriggered: proxyInput.cut() }
+                                            MenuItem { text: "Copy"; enabled: proxyInput.selectedText.length > 0; onTriggered: proxyInput.copy() }
+                                            MenuItem { text: "Paste"; onTriggered: proxyInput.paste() }
+                                            MenuItem { text: "Select All"; enabled: proxyInput.text.length > 0; onTriggered: proxyInput.selectAll() }
+                                            MenuItem { text: "Clear"; enabled: proxyInput.text.length > 0; onTriggered: proxyInput.text = "" }
+                                        }
+
+                                        Text {
+                                            anchors.fill: parent
+                                            verticalAlignment: Text.AlignVCenter
+                                            text: "7890  or  http://127.0.0.1:7890"
+                                            font: parent.font
+                                            color: "#475569"
+                                            elide: Text.ElideRight
+                                            visible: !proxyInput.text && !proxyInput.activeFocus
+                                        }
+                                    }
+                                }
+
+                                Btn {
+                                    label: win.running ? "Save Proxy" : "Apply & Retry"
+                                    variant: "primary"
+                                    onClicked: {
+                                        if (win.running) {
+                                            upd.setProxyUrl(proxyInput.text)
+                                        } else {
+                                            upd.applyProxyAndRetry(proxyInput.text)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Steps
                     Column {
                         Layout.fillWidth: true
@@ -481,14 +613,25 @@ Window {
         color: "#151820"
         Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: "#1E2330" }
 
-        Btn {
+        Row {
             anchors.left: parent.left
             anchors.leftMargin: 20
             anchors.verticalCenter: parent.verticalCenter
-            visible: upd.hasLog && upd.phase === "error"
-            variant: "ghost"
-            label: "Show log"
-            onClicked: upd.act("log")
+            spacing: 6
+
+            Btn {
+                objectName: "updaterWindowProxyBtn"
+                variant: win.hasProxy ? "default" : "ghost"
+                label: win.hasProxy ? "🌐 Proxy On" : "🌐 Proxy"
+                onClicked: win.proxyOpen = !win.proxyOpen
+            }
+
+            Btn {
+                visible: upd.hasLog && upd.phase === "error"
+                variant: "ghost"
+                label: "Show log"
+                onClicked: upd.act("log")
+            }
         }
 
         Row {

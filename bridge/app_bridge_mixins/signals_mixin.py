@@ -42,6 +42,7 @@ class AppBridgeSignalsMixin:
     compressWebpChanged = Signal()
     webpQualityChanged = Signal()
     writeAudioMetadataChanged = Signal()
+    setFileMtimeToPostDateChanged = Signal()
     keepDuplicatesChanged = Signal()
     favoriteModeChanged = Signal()
     subfolderPerPostChanged = Signal()

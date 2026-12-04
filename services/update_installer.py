@@ -235,31 +235,36 @@ def download(url: str, dest: str, expected_sha256: str, expected_size: int, rep:
 def _download_once(url: str, dest: str, expected_sha256: str, expected_size: int, rep: Reporter) -> None:
     if rep.cancelled():
         raise UpdateError("cancelled", "The update was cancelled.")
-    req = urllib.request.Request(url, headers={"User-Agent": us.USER_AGENT})
     sha = hashlib.sha256()
-    done = 0
-    with urllib.request.urlopen(req, timeout=20) as resp, open(dest, "wb") as out:
-        total = int(resp.headers.get("Content-Length") or 0) or expected_size
-        start = last = time.time()
-        while True:
-            if rep.cancelled():
-                raise UpdateError("cancelled", "The update was cancelled.")
-            chunk = resp.read(256 * 1024)
-            if not chunk:
-                break
-            out.write(chunk)
-            sha.update(chunk)
-            done += len(chunk)
-            now = time.time()
-            if now - last >= 0.2:
-                last = now
-                speed = done / max(0.001, now - start)
-                if total:
-                    eta = int((total - done) / max(1.0, speed))
-                    eta_s = f"{eta}s" if eta < 90 else f"{eta // 60}m {eta % 60}s"
-                    rep.progress(min(1.0, done / total), f"{_fmt_mb(done)} of {_fmt_mb(total)}  ·  {_fmt_mb(speed)}/s  ·  {eta_s} left")
-                else:  # GitHub's source archives don't say how big they are
-                    rep.progress(None, f"{_fmt_mb(done)} downloaded  ·  {_fmt_mb(speed)}/s")
+    state = {"done": 0, "start": time.time(), "last": time.time()}
+
+    def _on_chunk(chunk: bytes, resp_total: int) -> None:
+        sha.update(chunk)
+        state["done"] += len(chunk)
+        now = time.time()
+        if now - state["last"] >= 0.2:
+            state["last"] = now
+            done = state["done"]
+            total = resp_total or expected_size
+            speed = done / max(0.001, now - state["start"])
+            if total:
+                eta = int((total - done) / max(1.0, speed))
+                eta_s = f"{eta}s" if eta < 90 else f"{eta // 60}m {eta % 60}s"
+                rep.progress(min(1.0, done / total), f"{_fmt_mb(done)} of {_fmt_mb(total)}  ·  {_fmt_mb(speed)}/s  ·  {eta_s} left")
+            else:
+                rep.progress(None, f"{_fmt_mb(done)} downloaded  ·  {_fmt_mb(speed)}/s")
+
+    done = us.http_stream_download(
+        url,
+        dest,
+        headers={"User-Agent": us.USER_AGENT},
+        timeout=45.0,
+        proxy_url=us.get_active_proxy(),
+        on_chunk=_on_chunk,
+        is_cancelled=rep.cancelled,
+    )
+    if done < 0 or rep.cancelled():
+        raise UpdateError("cancelled", "The update was cancelled.")
     if expected_size and done != expected_size:
         raise OSError(f"incomplete download ({done} of {expected_size} bytes)")
     if expected_sha256 and sha.hexdigest().lower() != expected_sha256.lower():
@@ -680,7 +685,9 @@ def relaunch(plan: Dict[str, Any], log: UpdateLog) -> bool:
 def run_update(plan: Dict[str, Any], rep: Reporter, log: UpdateLog, wait_timeout: float = 90) -> Dict[str, Any]:
     """Install the update described by plan. Returns {"ok", "code", "message", "details", "warning"}."""
     target = plan["target_dir"]
-    us.apply_proxy(plan.get("proxy_url") or us.resolve_proxy(target, plan))
+    eff_proxy = us.normalize_proxy_url(plan.get("proxy_url", "")) or us.resolve_proxy(target, plan)
+    us.apply_proxy(eff_proxy, clear_when_empty=True)
+    log.write(f"proxy: {eff_proxy or 'direct (no proxy)'}")
     work_dir = ""
     step = "wait"
     try:

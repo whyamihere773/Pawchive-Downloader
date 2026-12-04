@@ -119,6 +119,14 @@ CardSection {
         }
 
         StyledCheckBox {
+            objectName: "setFileMtimeToPostDateCheck"
+            text: tr("opt_set_file_mtime_post_date", "Set downloaded file timestamps (created/modified) to post published date & time")
+            tooltip: tr("opt_set_file_mtime_post_date_tip", "Updates each downloaded image/video's Modified (and Windows Created) timestamp to match the post's original publish date and time so media libraries like Immich file batches by post date instead of today's date.")
+            checked: storageProcCard.view.bridge ? storageProcCard.view.bridge.setFileMtimeToPostDate : false
+            onCheckedChanged: if (storageProcCard.view.bridge) storageProcCard.view.bridge.setFileMtimeToPostDate = checked
+        }
+
+        StyledCheckBox {
             text: tr("opt_tag_audio_files_settings", "Write creator and post tags to downloaded audio files (MP3/FLAC/M4A)")
             tooltip: tr("opt_tag_audio_files_tip", "Automatically sets Artist to creator name and Title to post title for seamless import into music managers")
             checked: storageProcCard.view.bridge ? storageProcCard.view.bridge.writeAudioMetadata : false

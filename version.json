@@ -1,8 +1,8 @@
 {
-    "version": "1.4.9",
+    "version": "1.5.0",
     "commit": "",
     "short_commit": "",
-    "date": "2026-12-03",
+    "date": "2026-12-04",
     "channel": "release",
     "history": [
         {
@@ -254,6 +254,11 @@
             "version": "1.4.9",
             "date": "2026-12-03",
             "notes": "Overhauled MEGA.nz with direct in-app account sign-in and full link format support; expanded Rate Guard & Anti-Ban Governor across all HTTP sites with redesigned sliders and an opt-in Legacy Threading Engine toggle; added manual CoomerFans verification window with matched TLS/cookie sync; added Watchlist Rebuild missing & incomplete post download menu; fixed slow Online Browser loading, Browser Sync crash on short/non-English titles, and Structure & Engine layout overlap."
+        },
+        {
+            "version": "1.5.0",
+            "date": "2026-12-04",
+            "notes": "Added custom HTTP/HTTPS/SOCKS5 proxy and bare-port selection inside both the in-app Update dialog and the standalone Updater (fixing HTTPS update timeouts behind firewalls/VPNs), and added an opt-in setting to set downloaded image/video Modified (and Windows Created) timestamps to each post's original published date and time for Immich and media libraries."
         }
     ]
 }

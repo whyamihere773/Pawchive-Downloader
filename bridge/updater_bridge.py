@@ -51,6 +51,7 @@ class UpdaterBridge(QObject):
     statusChanged = Signal()
     infoChanged = Signal()
     launchingChanged = Signal()
+    proxyChanged = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -88,9 +89,29 @@ class UpdaterBridge(QObject):
             logger.debug(f"Couldn't read the local version: {e}", category="system")
 
     def set_proxy(self, proxy_url: str):
-        self._proxy_url = (proxy_url or "").strip()
-        if self._proxy_url:
-            us.apply_proxy(self._proxy_url)
+        saved_upd = us.get_saved_updater_proxy()
+        effective = saved_upd or us.normalize_proxy_url(proxy_url)
+        self._proxy_url = effective
+        us.apply_proxy(effective, clear_when_empty=True)
+        self.proxyChanged.emit()
+
+    @Property(str, notify=proxyChanged)
+    def updaterProxy(self) -> str:
+        return self._proxy_url
+
+    @Slot(str, bool)
+    def setUpdaterProxy(self, proxy_url: str, recheck: bool = False):
+        """Normalize, save, and apply a custom HTTPS/HTTP/SOCKS5 proxy (or bare local port) for the updater."""
+        norm = us.save_updater_proxy(proxy_url)
+        self._proxy_url = norm or us.resolve_proxy()
+        us.apply_proxy(self._proxy_url, clear_when_empty=True)
+        self.proxyChanged.emit()
+        logger.info(
+            f"[Updater] Proxy updated: {self._proxy_url or 'direct (none)'}",
+            category="system",
+        )
+        if recheck:
+            self.checkForUpdates(False)
 
     # ── Properties ────────────────────────────────────────────────────────────
     @Property(bool, notify=isCheckingChanged)
@@ -180,9 +201,8 @@ class UpdaterBridge(QObject):
 
         def _worker():
             proxy = self._proxy_url or us.resolve_proxy()
-            if proxy:
-                us.apply_proxy(proxy)
-            res = us.check_for_updates(timeout=10, proxy_url=proxy)
+            us.apply_proxy(proxy, clear_when_empty=True)
+            res = us.check_for_updates(timeout=15 if proxy else 10, proxy_url=proxy)
             if not res.get("error"):
                 _write_update_cache(res)
             self._apply_update_result(res, silent=silent)

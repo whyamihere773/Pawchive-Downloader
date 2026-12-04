@@ -673,6 +673,18 @@ class SettingsPropsExtendedMixin(AppBridgeSignalsMixin):
             self.writeSidecarsChanged.emit()
             self.scheduleSaveSettings()
 
+    @Property(bool, notify=AppBridgeSignalsMixin.setFileMtimeToPostDateChanged)
+    def setFileMtimeToPostDate(self) -> bool:
+        return bool(getattr(self, "_set_file_mtime_to_post_date", False))
+
+    @setFileMtimeToPostDate.setter
+    def setFileMtimeToPostDate(self, val: bool):
+        b = bool(val)
+        if bool(getattr(self, "_set_file_mtime_to_post_date", False)) != b:
+            self._set_file_mtime_to_post_date = b
+            self.setFileMtimeToPostDateChanged.emit()
+            self.scheduleSaveSettings()
+
     @Property(str, notify=AppBridgeSignalsMixin.sidecarFormatChanged)
     def sidecarFormat(self) -> str:
         return self._sidecar_format

@@ -137,6 +137,15 @@ class AppBridge(
         else:
             self.saveSettings()
 
+    def _preserve_updater_proxy_url(self) -> str:
+        try:
+            from services.update_service import get_saved_updater_proxy
+            cfg_dir = getattr(self.session_manager, "config_dir", "") or ""
+            app_dir = os.path.dirname(cfg_dir) if os.path.basename(cfg_dir).lower() == "config" else None
+            return get_saved_updater_proxy(app_dir)
+        except Exception:
+            return ""
+
     @Slot()
     @Slot(bool)
     def saveSettings(self, explicit_save: bool = False):
@@ -233,6 +242,8 @@ class AppBridge(
             "pawchive_manual_streams": int(getattr(self, "_pawchive_manual_streams", 3)),
             "pawchive_manual_cooldown": int(getattr(self, "_pawchive_manual_cooldown", 40)),
             "legacy_threading_enabled": bool(getattr(self, "_legacy_threading_enabled", False)),
+            "set_file_mtime_to_post_date": bool(getattr(self, "_set_file_mtime_to_post_date", False)),
+            "updater_proxy_url": self._preserve_updater_proxy_url(),
         }
         self.session_manager.save_settings(settings_dict, silent=True)
         self._evaluate_pending_download_settings()

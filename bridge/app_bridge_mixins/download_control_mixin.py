@@ -130,6 +130,7 @@ class DownloadControlMixin(AppBridgeSignalsMixin):
             min_file_size=self._min_file_size,
             max_file_size=self._max_file_size,
             write_audio_metadata=self._write_audio_metadata,
+            set_file_mtime_to_post_date=bool(getattr(self, "_set_file_mtime_to_post_date", False)),
             skip_retry_404=self._skip_retry_404,
             group_file_type=self._group_file_type,
             date_folder_mode=self._date_folder_mode,

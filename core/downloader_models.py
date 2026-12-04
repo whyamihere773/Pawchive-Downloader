@@ -455,6 +455,7 @@ class DownloadTask:
         batch_id: str = "",
         post_url: str = "",
         post_date: str = "",
+        post_published_at: str = "",
         user_id: str = "",
         options: Optional[Any] = None
     ):
@@ -476,6 +477,7 @@ class DownloadTask:
         self.batch_id = batch_id or (f"{self.service}_{creator_name}_{self.post_id}".strip("_") if (self.service or creator_name or self.post_id) else "batch_default")
         self.post_url = post_url
         self.post_date = post_date
+        self.post_published_at = str(post_published_at or "")
         self.downloaded_bytes = 0
         self.status = "pending"  # "pending", "downloading", "completed", "failed", "cancelled"
         self.error_msg = ""
@@ -516,6 +518,7 @@ class DownloadTask:
             "batch_id": getattr(self, "batch_id", ""),
             "post_url": getattr(self, "post_url", ""),
             "post_date": getattr(self, "post_date", ""),
+            "post_published_at": getattr(self, "post_published_at", ""),
             "user_id": getattr(self, "user_id", ""),
             "expected_sha256": getattr(self, "expected_sha256", ""),
             "fallback_urls": list(getattr(self, "fallback_urls", []) or []),
@@ -544,6 +547,7 @@ class DownloadTask:
             batch_id=d.get("batch_id", ""),
             post_url=d.get("post_url", ""),
             post_date=d.get("post_date", ""),
+            post_published_at=d.get("post_published_at", ""),
             user_id=str(d.get("user_id", "") or "")
         )
         t.fallback_urls = [u for u in (d.get("fallback_urls") or []) if isinstance(u, str)]

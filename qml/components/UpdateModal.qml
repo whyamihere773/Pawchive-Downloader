@@ -14,10 +14,13 @@ Rectangle {
     property var updater: null
     property bool isOpen: false
     property bool confirmStop: false       // second click needed while downloads are running
+    property bool proxyPanelOpen: false
 
     readonly property bool hasUpdate: !!updater && updater.updateAvailable
     readonly property bool checking: !!updater && updater.isChecking
     readonly property bool canSelfUpdate: !updater || updater.canSelfUpdate
+    readonly property string activeProxy: updater ? (updater.updaterProxy || "") : ""
+    readonly property bool hasCheckError: !!updater && updater.statusMessage && updater.statusMessage.indexOf("Couldn't check") >= 0
     readonly property bool downloadsRunning: (typeof appBridge !== "undefined") && !!appBridge && appBridge.isDownloading
     readonly property string ff: Qt.platform.os === "windows" ? "Segoe UI" : ""
 
@@ -25,7 +28,16 @@ Rectangle {
     visible: opacity > 0.005
     enabled: isOpen
     Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-    onIsOpenChanged: if (!isOpen) confirmStop = false
+    onIsOpenChanged: {
+        if (!isOpen) {
+            confirmStop = false
+        } else {
+            updProxyInput.text = root.activeProxy
+            if (root.hasCheckError) root.proxyPanelOpen = true
+        }
+    }
+    onHasCheckErrorChanged: if (hasCheckError && isOpen) proxyPanelOpen = true
+    onActiveProxyChanged: if (!updProxyInput.activeFocus) updProxyInput.text = activeProxy
 
     // Swallow clicks, hover and the wheel; clicking outside closes
     MouseArea {
@@ -197,6 +209,145 @@ Rectangle {
                             text: root.updater ? root.updater.edition : ""
                             font.family: root.ff; font.pixelSize: 11; font.weight: Font.Medium
                             color: "#A78BFA"
+                        }
+                    }
+                    // Toggleable Updater Proxy pill
+                    Rectangle {
+                        objectName: "updateModalProxyToggle"
+                        Layout.preferredHeight: 22
+                        Layout.preferredWidth: proxyChipRow.implicitWidth + 14
+                        radius: 5
+                        color: root.activeProxy.length > 0 ? "#0B251D" : (pmToggleMouse.containsMouse ? "#1D283A" : "#151D2B")
+                        border.color: root.proxyPanelOpen ? "#38BDF8" : (root.activeProxy.length > 0 ? "#10B981" : "#26334D")
+                        border.width: 1
+                        scale: pmToggleMouse.pressed ? 0.94 : (pmToggleMouse.containsMouse ? 1.04 : 1.0)
+                        Behavior on scale { SpringAnimation { spring: 4.8; damping: 0.34; mass: 0.75; epsilon: 0.005 } }
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Row {
+                            id: proxyChipRow
+                            anchors.centerIn: parent
+                            spacing: 4
+                            Text { text: "🌐"; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter }
+                            Text {
+                                text: root.activeProxy.length > 0 ? "Proxy On" : "Proxy"
+                                font.family: root.ff; font.pixelSize: 10; font.weight: Font.DemiBold
+                                color: root.activeProxy.length > 0 ? "#6EE7B7" : "#94A3B8"
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                        MouseArea {
+                            id: pmToggleMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            ToolTip.visible: containsMouse
+                            ToolTip.delay: 250
+                            ToolTip.text: root.activeProxy.length > 0
+                                ? ("Updater proxy active: " + root.activeProxy + " (click to edit)")
+                                : "Configure an HTTP / HTTPS / SOCKS5 proxy or local port (e.g. 7890) for updates"
+                            onClicked: root.proxyPanelOpen = !root.proxyPanelOpen
+                        }
+                    }
+                }
+            }
+
+            // Spring-animated Updater Proxy Bar (accepts bare port like 7890 or full URL)
+            Rectangle {
+                id: proxyBar
+                Layout.fillWidth: true
+                Layout.preferredHeight: root.proxyPanelOpen ? (proxyBarCol.implicitHeight + 20) : 0
+                visible: opacity > 0.01
+                opacity: root.proxyPanelOpen ? 1.0 : 0.0
+                clip: true
+                radius: 10
+                color: "#0D1320"
+                border.color: updProxyInput.activeFocus ? "#38BDF8" : "#24324A"
+                border.width: 1
+
+                Behavior on Layout.preferredHeight {
+                    SpringAnimation { spring: 4.0; damping: 0.36; mass: 0.85; epsilon: 0.5 }
+                }
+                Behavior on opacity { NumberAnimation { duration: 150 } }
+                Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                ColumnLayout {
+                    id: proxyBarCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 10
+                    spacing: 6
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Updater Proxy (port like 7890, or http://127.0.0.1:7890 / socks5://127.0.0.1:10808):"
+                        font.family: root.ff; font.pixelSize: 11; color: "#94A3B8"
+                        wrapMode: Text.WordWrap
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 32
+                            radius: 7
+                            color: "#090D16"
+                            border.color: updProxyInput.activeFocus ? "#38BDF8" : "#26334D"
+                            border.width: updProxyInput.activeFocus ? 1.5 : 1
+                            clip: true
+
+                            TextBarContextArea {
+                                target: updProxyInput
+                                focusOnLeftClick: true
+                            }
+
+                            TextInput {
+                                id: updProxyInput
+                                objectName: "updateModalProxyInput"
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                verticalAlignment: TextInput.AlignVCenter
+                                font.family: "Cascadia Code, Consolas, monospace"
+                                font.pixelSize: 11
+                                color: "#F1F5F9"
+                                selectionColor: "#0284C7"
+                                selectedTextColor: "#FFFFFF"
+                                selectByMouse: true
+                                clip: true
+                                text: root.activeProxy
+                                Keys.onReturnPressed: if (root.updater) root.updater.setUpdaterProxy(text, true)
+                                Keys.onEnterPressed: if (root.updater) root.updater.setUpdaterProxy(text, true)
+
+                                TextBarContextArea {}
+
+                                Text {
+                                    anchors.fill: parent
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: "e.g. 7890 or http://127.0.0.1:7890"
+                                    font: parent.font
+                                    color: "#475569"
+                                    elide: Text.ElideRight
+                                    visible: !updProxyInput.text && !updProxyInput.activeFocus
+                                }
+                            }
+                        }
+
+                        Btn {
+                            label: "Apply & Check"
+                            primary: true
+                            onClicked: if (root.updater) root.updater.setUpdaterProxy(updProxyInput.text, true)
+                        }
+
+                        Btn {
+                            visible: updProxyInput.text.length > 0 || root.activeProxy.length > 0
+                            label: "Clear"
+                            onClicked: {
+                                updProxyInput.text = ""
+                                if (root.updater) root.updater.setUpdaterProxy("", false)
+                            }
                         }
                     }
                 }

@@ -31,6 +31,16 @@ import urllib.request
 import zipfile
 from typing import Any, Dict, List, Optional, Tuple
 from core.path_utils import clean_subprocess_env, subprocess_env_kwargs
+from services.update_proxy import (
+    apply_proxy,
+    get_active_proxy,
+    get_saved_updater_proxy as _get_saved_updater_proxy_impl,
+    http_get_bytes,
+    http_stream_download,
+    normalize_proxy_url,
+    resolve_proxy as _resolve_proxy_impl,
+    save_updater_proxy as _save_updater_proxy_impl,
+)
 
 GITHUB_OWNER = "whyamihere773"
 GITHUB_REPO = "Pawchive-Downloader"
@@ -64,82 +74,18 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def resolve_proxy(app_dir: Optional[str] = None, plan: Optional[Dict[str, Any]] = None) -> str:
-    """Finds configured proxy from plan, settings.json, environment, git, or Windows system proxy."""
-    if plan and plan.get("proxy_url"):
-        return str(plan["proxy_url"]).strip()
-
-    target = app_dir or get_app_dir()
-    try:
-        settings_path = os.path.join(target, "config", "settings.json")
-        if os.path.isfile(settings_path):
-            with open(settings_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            p = str(data.get("proxy_url") or "").strip()
-            if p:
-                return p
-    except Exception:
-        pass
-
-    for env_var in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
-        val = os.environ.get(env_var, "").strip()
-        if val:
-            return val
-
-    if shutil.which("git"):
-        try:
-            res = subprocess.run(
-                ["git", "config", "--get", "http.proxy"],
-                capture_output=True, text=True, timeout=2, creationflags=NO_WINDOW,
-                **subprocess_env_kwargs(),
-            )
-            if res.returncode == 0 and res.stdout.strip():
-                return res.stdout.strip()
-        except Exception:
-            pass
-
-    if sys.platform == "win32":
-        try:
-            import winreg
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Internet Settings") as key:
-                enabled, _ = winreg.QueryValueEx(key, "ProxyEnable")
-                if enabled:
-                    server, _ = winreg.QueryValueEx(key, "ProxyServer")
-                    if server:
-                        server_str = str(server).strip()
-                        if "=" in server_str:
-                            for part in server_str.split(";"):
-                                part = part.strip()
-                                if part.startswith("https="):
-                                    v = part[6:].strip()
-                                    return f"http://{v}" if not v.startswith("http") else v
-                                if part.startswith("http="):
-                                    v = part[5:].strip()
-                                    return f"http://{v}" if not v.startswith("http") else v
-                        elif server_str:
-                            return f"http://{server_str}" if not server_str.startswith("http") else server_str
-        except Exception:
-            pass
-
-    return ""
+    """Finds configured proxy from plan, updater setting, settings.json, environment, git, or Windows system proxy."""
+    return _resolve_proxy_impl(app_dir or get_app_dir(), plan)
 
 
-def apply_proxy(proxy_url: str) -> None:
-    """Configures environment variables and urllib opener for proxy support."""
-    p = (proxy_url or "").strip()
-    if not p:
-        return
-    if "://" not in p:
-        p = f"http://{p}"
+def get_saved_updater_proxy(app_dir: Optional[str] = None) -> str:
+    """Read dedicated `updater_proxy_url` from `<app_dir>/config/settings.json`."""
+    return _get_saved_updater_proxy_impl(app_dir or get_app_dir())
 
-    for env_name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
-        os.environ[env_name] = p
 
-    try:
-        handler = urllib.request.ProxyHandler({"http": p, "https": p})
-        opener = urllib.request.build_opener(handler)
-        urllib.request.install_opener(opener)
-    except Exception:
-        pass
+def save_updater_proxy(proxy_url: str, app_dir: Optional[str] = None) -> str:
+    """Normalize and save `updater_proxy_url` into `<app_dir>/config/settings.json`."""
+    return _save_updater_proxy_impl(proxy_url, app_dir or get_app_dir())
 
 
 
@@ -366,9 +312,8 @@ def _github_headers(accept: str = "application/vnd.github+json") -> Dict[str, st
 
 
 def _get_json(url: str, timeout: float) -> Any:
-    req = urllib.request.Request(url, headers=_github_headers())
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    raw, _ = http_get_bytes(url, headers=_github_headers(), timeout=timeout)
+    return json.loads(raw.decode("utf-8"))
 
 
 def _http_error_text(e: Exception) -> str:
@@ -378,8 +323,9 @@ def _http_error_text(e: Exception) -> str:
         if e.code == 404:
             return "Not found on GitHub."
         return f"GitHub answered {e.code}."
-    if isinstance(e, urllib.error.URLError):
-        return "Couldn't reach GitHub. Check your internet connection."
+    low = str(e).lower()
+    if isinstance(e, (urllib.error.URLError, TimeoutError)) or "timed out" in low or "timeout" in low or "proxy" in low or "connection" in low:
+        return "Couldn't reach GitHub (HTTPS timeout/connection error). If you use a VPN/proxy, enter your proxy port or URL in Proxy settings and try again."
     return str(e) or e.__class__.__name__
 
 
@@ -430,8 +376,9 @@ def find_matching_release_asset(
     return best
 
 
-def check_for_updates(timeout: float = 8, proxy_url: str = "") -> Dict[str, Any]:
-    apply_proxy(proxy_url or resolve_proxy())
+def check_for_updates(timeout: float = 12, proxy_url: str = "") -> Dict[str, Any]:
+    eff_proxy = normalize_proxy_url(proxy_url) or resolve_proxy()
+    apply_proxy(eff_proxy, clear_when_empty=True)
     """Ask GitHub whether this install can be updated. Never raises.
 
     Result keys: update_available, kind ("release" | "source-git" | "source-archive"),
@@ -462,7 +409,7 @@ def check_for_updates(timeout: float = 8, proxy_url: str = "") -> Dict[str, Any]
         "release_url": "",
         "message": "",
         "error": "",
-        "proxy_url": proxy_url or resolve_proxy(),
+        "proxy_url": eff_proxy,
         "kind": "release" if not local["is_source"] else ("source-git" if local["is_git"] else "source-archive"),
     }
     base = f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}"
@@ -479,9 +426,7 @@ def _check_release_html(res: Dict[str, Any], local: Dict[str, Any], timeout: flo
     """Fallback when api.github.com is rate limited or unreachable.
     Discovers release tag via redirect and downloads assets without consuming REST quota."""
     tag_url = f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases/latest"
-    req = urllib.request.Request(tag_url, headers=_github_headers("text/html,application/xhtml+xml"))
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        final_url = resp.geturl()
+    _, final_url = http_get_bytes(tag_url, headers=_github_headers("text/html,application/xhtml+xml"), timeout=timeout)
 
     tag = final_url.rstrip("/").split("/")[-1].strip()
     if not tag or not tag.lower().startswith("v"):
@@ -502,9 +447,8 @@ def _check_release_html(res: Dict[str, Any], local: Dict[str, Any], timeout: flo
     assets = []
     try:
         assets_url = f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases/expanded_assets/{tag}"
-        req_assets = urllib.request.Request(assets_url, headers=_github_headers("text/html"))
-        with urllib.request.urlopen(req_assets, timeout=timeout) as resp:
-            html = resp.read().decode("utf-8", errors="ignore")
+        assets_raw, _ = http_get_bytes(assets_url, headers=_github_headers("text/html"), timeout=timeout)
+        html = assets_raw.decode("utf-8", errors="ignore")
 
         for block in re.findall(r'<li[^>]*>(.*?)</li>', html, re.DOTALL):
             link_m = re.search(r'href="([^"]+/releases/download/[^"]+/([^"]+))"', block)
@@ -549,9 +493,8 @@ def _check_release_html(res: Dict[str, Any], local: Dict[str, Any], timeout: flo
     # Retrieve notes & release date from version.json on raw.githubusercontent.com (Fastly CDN, zero API quota)
     try:
         raw_url = f"https://raw.githubusercontent.com/{GITHUB_OWNER}/{GITHUB_REPO}/main/version.json"
-        raw_req = urllib.request.Request(raw_url, headers=_github_headers("application/json"))
-        with urllib.request.urlopen(raw_req, timeout=timeout) as raw_resp:
-            raw_data = json.loads(raw_resp.read().decode("utf-8"))
+        raw_bytes, _ = http_get_bytes(raw_url, headers=_github_headers("application/json"), timeout=timeout)
+        raw_data = json.loads(raw_bytes.decode("utf-8"))
         for entry in raw_data.get("history", []):
             if str(entry.get("version", "")).strip() == clean_ver:
                 res["notes"] = entry.get("notes", "")
@@ -619,9 +562,8 @@ def _check_source_fallback(res: Dict[str, Any], local: Dict[str, Any], timeout: 
     raw_url = f"https://raw.githubusercontent.com/{GITHUB_OWNER}/{GITHUB_REPO}/{GITHUB_BRANCH}/version.json"
     raw_ver, notes, published_at = "", "", ""
     try:
-        raw_req = urllib.request.Request(raw_url, headers=_github_headers("application/json"))
-        with urllib.request.urlopen(raw_req, timeout=timeout) as raw_resp:
-            raw_data = json.loads(raw_resp.read().decode("utf-8"))
+        raw_bytes, _ = http_get_bytes(raw_url, headers=_github_headers("application/json"), timeout=timeout)
+        raw_data = json.loads(raw_bytes.decode("utf-8"))
         raw_ver = str(raw_data.get("version", "")).strip()
         published_at = str(raw_data.get("date", "")).strip()
         for entry in raw_data.get("history", []):

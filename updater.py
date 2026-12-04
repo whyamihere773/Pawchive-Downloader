@@ -52,17 +52,20 @@ def load_plan(args: argparse.Namespace) -> Dict[str, Any]:
                 "python_exe": sys.executable if is_source else "", "app_executable": ""}
     if args.no_wait:
         plan["no_wait"] = True
+    if getattr(args, "proxy", ""):
+        plan["proxy_url"] = us.normalize_proxy_url(args.proxy)
     plan["target_dir"] = os.path.abspath(plan["target_dir"])
     return plan
 
 
 def plan_from_check(plan: Dict[str, Any]) -> Dict[str, Any]:
     """Manual run: ask GitHub what to install."""
-    info = us.check_for_updates(timeout=15)
+    proxy = us.normalize_proxy_url(plan.get("proxy_url", "")) or us.resolve_proxy(plan.get("target_dir"), plan)
+    info = us.check_for_updates(timeout=20 if proxy else 15, proxy_url=proxy)
     if not info.get("update_available"):
         return {**plan, "_needs_check": False, "_uptodate": True, "_message": info.get("error") or info.get("message") or "You're up to date."}
     built = us.build_update_plan(info)
-    built.update({"pid": 0, "target_dir": plan["target_dir"], "_manual": True, "_needs_check": False})
+    built.update({"pid": 0, "target_dir": plan["target_dir"], "proxy_url": proxy, "_manual": True, "_needs_check": False})
     return built
 
 
@@ -306,6 +309,29 @@ def run_gui(plan: Dict[str, Any], log: ui.UpdateLog) -> int:
         isWindows = Property(bool, lambda self: sys.platform == "win32", constant=True)
         hasLog = Property(bool, lambda self: bool(log.path), constant=True)
         iconUrl = Property(str, lambda self: QUrl.fromLocalFile(icon_path).toString() if icon_path else "", constant=True)
+        proxyUrl = Property(str, lambda self: str(self.plan.get("proxy_url") or us.resolve_proxy(self.plan.get("target_dir"), self.plan) or ""), notify=changed)
+
+        @Slot(str)
+        def setProxyUrl(self, raw_proxy: str):
+            norm = us.save_updater_proxy(raw_proxy, self.plan.get("target_dir"))
+            self.plan["proxy_url"] = norm
+            us.apply_proxy(norm, clear_when_empty=True)
+            log.write(f"user updated proxy: {norm or 'direct (none)'}")
+            self.changed.emit()
+
+        @Slot(str)
+        def applyProxyAndRetry(self, raw_proxy: str):
+            norm = us.save_updater_proxy(raw_proxy, self.plan.get("target_dir"))
+            self.plan["proxy_url"] = norm
+            us.apply_proxy(norm, clear_when_empty=True)
+            log.write(f"user applied proxy and retried: {norm or 'direct (none)'}")
+            self.changed.emit()
+            if self._phase != "running":
+                self._timer.stop()
+                self.plan["no_wait"] = False
+                if self._phase == "uptodate" or not self.plan.get("download_url"):
+                    self.plan["_needs_check"] = True
+                self.start()
 
         # ── running ──
         def start(self):
@@ -546,6 +572,7 @@ def main() -> int:
     parser.add_argument("--plan", default="", help="Update plan written by the app")
     parser.add_argument("--no-wait", action="store_true", help="Don't wait for the app to close")
     parser.add_argument("--console", action="store_true", help="Update in the console, without a window")
+    parser.add_argument("--proxy", default="", help="Proxy URL or local port (e.g. 7890 or http://127.0.0.1:7890)")
     # Older versions of the app started the updater with these
     parser.add_argument("--target-dir", default="")
     parser.add_argument("--pid", type=int, default=0)
