@@ -760,10 +760,11 @@ class DownloaderEventsMixin(AppBridgeSignalsMixin):
                 elif parsed.provider == "saint2":
                     self._creatorSignal.emit(for_url, clean_text(parsed.user_id))
             else:
+                from core.text_utils import format_profile_creator_name
                 profile = self.api_client.fetch_creator_profile(parsed)
-                name = profile.get("displayName") or profile.get("name") or profile.get("user") or profile.get("username") or parsed.user_id
+                name = format_profile_creator_name(profile, fallback=parsed.user_id)
                 if name:
-                    self._creatorSignal.emit(for_url, clean_text(str(name)))
+                    self._creatorSignal.emit(for_url, name)
         except Exception:
             pass
 

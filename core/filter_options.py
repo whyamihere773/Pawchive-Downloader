@@ -189,8 +189,10 @@ def contains_term(text: str, term: str) -> bool:
 
 
 def _plain_text(html: str) -> str:
-    """Post content without HTML tags (so skip words don't match inside links or attributes)."""
-    return re.sub(r"<[^>]+>", " ", html or "")
+    """Post content without HTML tags (so skip words don't match inside links or attributes,
+    while preserving non-HTML angle-bracketed title text like '<Shark Protocol>')."""
+    from core.text_utils import strip_html_tags_safe
+    return strip_html_tags_safe(html or "", repl=" ")
 
 
 # Windows refuses paths of 260+ characters unless long paths are enabled system-wide

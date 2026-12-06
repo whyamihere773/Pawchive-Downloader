@@ -12,10 +12,11 @@ class TextExporter:
     def _strip_html(html_str: str) -> str:
         if not html_str:
             return ""
+        from core.text_utils import strip_html_tags_safe
         # Replace line breaks and paragraphs
-        text = re.sub(r'<br\s*/?>', '\n', html_str, flags=re.IGNORECASE)
-        text = re.sub(r'</p>', '\n\n', text, flags=re.IGNORECASE)
-        text = re.sub(r'<[^>]+>', '', text)
+        text, n1 = re.subn(r'<br\s*/?>', '\n', html_str, flags=re.IGNORECASE)
+        text, n2 = re.subn(r'</p>', '\n\n', text, flags=re.IGNORECASE)
+        text = strip_html_tags_safe(text, repl="", assume_html=bool(n1 or n2))
         # Unescape HTML entities
         import html
         return html.unescape(text).strip()

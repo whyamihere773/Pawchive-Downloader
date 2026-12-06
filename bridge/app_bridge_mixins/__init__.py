@@ -17,6 +17,7 @@ from bridge.app_bridge_mixins.downloader_events_mixin import DownloaderEventsMix
 from bridge.app_bridge_mixins.queue_cloud_mixin import QueueCloudMixin
 from bridge.app_bridge_mixins.watchlist_sync_mixin import WatchlistSyncMixin
 from bridge.app_bridge_mixins.watchlist_rebuild_mixin import WatchlistRebuildMixin
+from bridge.app_bridge_mixins.watchlist_layout_mixin import WatchlistLayoutMixin
 from bridge.app_bridge_mixins.watchlist_entries_mixin import WatchlistEntriesMixin
 from bridge.app_bridge_mixins.watchlist_folders_mixin import WatchlistFoldersMixin
 from bridge.app_bridge_mixins.vault_pool_scheduler_mixin import VaultPoolSchedulerMixin
@@ -43,6 +44,7 @@ __all__ = [
     "QueueCloudMixin",
     "WatchlistSyncMixin",
     "WatchlistRebuildMixin",
+    "WatchlistLayoutMixin",
     "WatchlistEntriesMixin",
     "WatchlistFoldersMixin",
     "VaultPoolSchedulerMixin",

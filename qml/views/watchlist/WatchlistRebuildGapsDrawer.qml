@@ -130,6 +130,7 @@ Item {
 
             // Action choices: Both / Only Incomplete / Only Completely Missing
             Flow {
+                id: gapsFlow
                 width: parent.width
                 spacing: 8
 
@@ -139,6 +140,7 @@ Item {
                     visible: gapsDrawer.partialPosts > 0 && gapsDrawer.missingPosts > 0
                     height: 28
                     implicitWidth: bothRow.implicitWidth + 20
+                    width: Math.min(implicitWidth, gapsFlow.width)
                     radius: 6
                     color: bothMouse.pressed ? "#3B2406" : (bothMouse.containsMouse ? "#452A08" : "#2D1C06")
                     border.color: bothMouse.containsMouse ? "#FBBF24" : "#D97706"
@@ -194,6 +196,7 @@ Item {
                     visible: gapsDrawer.partialPosts > 0
                     height: 28
                     implicitWidth: partialRow.implicitWidth + 20
+                    width: Math.min(implicitWidth, gapsFlow.width)
                     radius: 6
                     color: partialMouse.pressed ? "#2B1B07" : (partialMouse.containsMouse ? "#38240A" : "#211607")
                     border.color: partialMouse.containsMouse ? "#F59E0B" : "#92400E"
@@ -247,6 +250,7 @@ Item {
                     visible: gapsDrawer.missingPosts > 0
                     height: 28
                     implicitWidth: missingRow.implicitWidth + 20
+                    width: Math.min(implicitWidth, gapsFlow.width)
                     radius: 6
                     color: missingMouse.pressed ? "#0C2936" : (missingMouse.containsMouse ? "#113747" : "#0B222D")
                     border.color: missingMouse.containsMouse ? "#38BDF8" : "#0369A1"

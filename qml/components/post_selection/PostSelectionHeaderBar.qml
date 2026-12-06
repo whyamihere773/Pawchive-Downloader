@@ -120,6 +120,7 @@ ColumnLayout {
                     text: headerRoot.modal.isInspecting
                         ? (headerRoot.modal.inspectedPost ? headerRoot.modal.inspectedPost.title : "")
                         : headerRoot.modal.tr("title_post_selector", "Select Posts to Download")
+                    textFormat: Text.PlainText
                     font.family: "Segoe UI, Inter, sans-serif"
                     font.pixelSize: 15
                     font.weight: Font.Bold

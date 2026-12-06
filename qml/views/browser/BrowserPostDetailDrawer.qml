@@ -51,6 +51,7 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     text: postDetailDrawer.view.selectedPost.title || "Post Details"
+                    textFormat: Text.PlainText
                     font.family: "Segoe UI, sans-serif"
                     font.pixelSize: 14
                     font.weight: Font.Bold

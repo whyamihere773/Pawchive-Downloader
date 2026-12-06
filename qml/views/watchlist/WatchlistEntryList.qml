@@ -44,6 +44,7 @@ SmoothListView {
         readonly property var rebuildSummary: watchListView.view.rebuildSummaries[artistKey] || null
         readonly property bool hasRebuildGaps: !!(rebuildSummary && rebuildSummary.hasGaps)
         readonly property bool isRebuildMenuOpen: !!(watchListView.view.expandedRebuildMenus[artistKey])
+        readonly property bool isRebuildChooserOpen: !!(watchListView.view.expandedRebuildChoosers[artistKey])
         readonly property bool isExpanded: !!watchListView.view.expandedArtists[artistKey]
 
         // Date editing state
@@ -130,12 +131,14 @@ SmoothListView {
 
                 Text {
                     text: (entryCard.hasUpdates ? "✦ " : "") + (entryCard.artistCreatorName || entryCard.artistUserId)
+                    textFormat: Text.PlainText
                     font.family: "Segoe UI, Inter, sans-serif"
                     font.pixelSize: 14
                     font.weight: entryCard.hasUpdates ? Font.Bold : 600
                     color: entryCard.hasUpdates ? "#A5F3FC" : (entryCard.isFavorite ? "#FEF08A" : "#E2E8F0")
                     elide: Text.ElideRight
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 64
                 }
 
                 // Profile Link Button (↗)
@@ -182,9 +185,9 @@ SmoothListView {
                     badgeHeight: 20
                 }
 
-                // Golden Star Favorite Badge
+                // Golden Star Favorite Badge (hidden on narrow cards where the ⭐ toggle button already shows status)
                 Rectangle {
-                    visible: entryCard.isFavorite
+                    visible: entryCard.isFavorite && entryCard.width >= 660
                     height: 20
                     implicitWidth: favBadgeRow.implicitWidth + 12
                     radius: 10
@@ -288,10 +291,10 @@ SmoothListView {
                 }
             }
 
-            // ── Row 2: Last download date (interactive badge) + ignored count + auto-check toggle
-            RowLayout {
+            // ── Row 2: Last download date (interactive badge) + ignored count + auto-check toggle (wraps cleanly on small windows)
+            Flow {
                 width: parent.width
-                spacing: 10
+                spacing: 8
 
                 // Interactive Last Downloaded Date Badge with edit pencil
                 Rectangle {
@@ -321,7 +324,9 @@ SmoothListView {
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: watchListView.view.tr("watchlist_last_dl", "Last downloaded:")
+                            text: entryCard.width < 560
+                                  ? watchListView.view.tr("watchlist_last_dl_short", "Last:")
+                                  : watchListView.view.tr("watchlist_last_dl", "Last downloaded:")
                             font.family: "Segoe UI, sans-serif"
                             font.pixelSize: 11
                             color: "#64748B"
@@ -404,10 +409,9 @@ SmoothListView {
                     }
                 }
 
-                Item { Layout.fillWidth: true }
-
                 // Auto-check toggle with fluid animations
                 Row {
+                    height: 22
                     spacing: 6
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
@@ -589,6 +593,18 @@ SmoothListView {
                             color: entryCard.isArtistRebuilding ? "#A7F3D0" : "#6EE7B7"
                             anchors.verticalCenter: parent.verticalCenter
                         }
+                        Text {
+                            visible: !entryCard.isArtistRebuilding
+                            text: "▼"
+                            font.pixelSize: 8
+                            color: "#34D399"
+                            anchors.verticalCenter: parent.verticalCenter
+                            rotation: entryCard.isRebuildChooserOpen ? 180 : 0
+                            transformOrigin: Item.Center
+                            Behavior on rotation {
+                                SpringAnimation { spring: 3.5; damping: 0.32; mass: 0.9; epsilon: 0.25 }
+                            }
+                        }
                     }
                     MouseArea {
                         id: rebuildArtistMouse
@@ -599,10 +615,12 @@ SmoothListView {
                         ToolTip.visible: containsMouse
                         ToolTip.delay: 250
                         ToolTip.text: entryCard.artistDownloadDirs.length > 0
-                            ? watchListView.view.tr("watchlist_rebuild_artist_tip", "Scan this creator's folder on disk, match files with online posts, and update Archive & Browser on-disk indicators")
+                            ? watchListView.view.tr("watchlist_rebuild_artist_menu_tip", "Choose: Rebuild Local Layout (apply current folder/naming settings offline) or Check Missing & Match Disk (online lookup)")
                             : watchListView.view.tr("watchlist_rebuild_no_folder_tip", "No download folder configured for this creator yet")
                         onClicked: {
-                            if (watchListView.view.bridge) watchListView.view.bridge.rebuildWatchlistArtist(entryCard.artistUserId, entryCard.artistService)
+                            var copy = Object.assign({}, watchListView.view.expandedRebuildChoosers)
+                            copy[entryCard.artistKey] = !copy[entryCard.artistKey]
+                            watchListView.view.expandedRebuildChoosers = copy
                         }
                     }
                 }
@@ -915,6 +933,11 @@ SmoothListView {
                 }
             }
 
+
+            WatchlistRebuildChooserDrawer {
+                card: entryCard
+                view: watchListView.view
+            }
 
             WatchlistRebuildGapsDrawer {
                 card: entryCard

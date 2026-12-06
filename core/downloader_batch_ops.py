@@ -477,7 +477,7 @@ class DownloaderBatchOpsMixin:
     ) -> List[DownloadTask]:
         """Builds filtered DownloadTask objects for Bunkr/Erome/nHentai external album batches."""
         from core.text_utils import sanitize_filesystem_name
-        from core.path_utils import unique_name_in_batch
+        from core.path_utils import ensure_filename_extension, unique_name_in_batch
 
         prefix_map = {"bunkr": "Bunkr", "erome": "Erome", "nhentai": "nHentai"}
         label_prefix = prefix_map.get((provider or "").lower(), (provider or "Album").title())
@@ -492,7 +492,7 @@ class DownloaderBatchOpsMixin:
 
         for f in files:
             url = f.get("url", "")
-            fname = f.get("filename", "") or "file"
+            fname = ensure_filename_extension(f.get("filename", "") or "file", source_path=url)
             fsize = int(f.get("size", 0) or 0)
             if not url:
                 continue

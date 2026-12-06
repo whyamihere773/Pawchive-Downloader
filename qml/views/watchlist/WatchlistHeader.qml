@@ -9,15 +9,21 @@ Rectangle {
     id: headerRect
     required property var view
     Layout.fillWidth: true
-    readonly property bool isCompact: headerRect.view.width < 960
-    height: isCompact ? 86 : 52
+    readonly property int _wideThreshold: downloadAllBtn.visible ? 1660 : 1380
+    readonly property bool isCompact: headerRect.view.width < _wideThreshold
+    property bool rebuildMenuOpen: false
+    readonly property real targetHeight: headerCol.implicitHeight + (isCompact ? 16 : 20)
+    Layout.preferredHeight: targetHeight
+    height: targetHeight
     color: "#0C0F18"
     border.color: "#1A2035"
     border.width: 1
     radius: 8
     clip: true
 
-    Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+    Behavior on Layout.preferredHeight {
+        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+    }
 
     // Gradient accent line
     Rectangle {
@@ -35,12 +41,14 @@ Rectangle {
     }
 
     ColumnLayout {
-        anchors.fill: parent
-        anchors.leftMargin: 16
+        id: headerCol
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.leftMargin: 14
         anchors.rightMargin: 12
         anchors.topMargin: headerRect.isCompact ? 8 : 10
-        anchors.bottomMargin: headerRect.isCompact ? 8 : 10
-        spacing: 6
+        spacing: 7
 
         // Row 1: Title + Subtitle + Badge + (Wide action holder)
         RowLayout {
@@ -79,6 +87,8 @@ Rectangle {
                 font.weight: (headerRect.view.bridge && headerRect.view.bridge.watchlistModel && headerRect.view.bridge.watchlistModel.updatedCount > 0) ? 600 : Font.Normal
                 color: (headerRect.view.bridge && headerRect.view.bridge.watchlistModel && headerRect.view.bridge.watchlistModel.updatedCount > 0) ? "#22D3EE" : "#4B5563"
                 Layout.alignment: Qt.AlignVCenter
+                Layout.fillWidth: true
+                Layout.minimumWidth: 36
                 elide: Text.ElideRight
             }
 
@@ -146,51 +156,187 @@ Rectangle {
                 }
             }
 
-            Item {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 4
-            }
-
-            // On wide screens (>= 960), action buttons dock here
+            // On wide screens (>= 1180), action buttons dock here
             Item {
                 id: wideActionHolder
                 visible: !headerRect.isCompact
                 Layout.preferredWidth: visible ? actionButtonsRow.implicitWidth : 0
-                Layout.preferredHeight: visible ? 32 : 0
+                Layout.preferredHeight: visible ? actionButtonsRow.implicitHeight : 0
             }
         }
 
-        // Row 2: (Only visible when compact < 960)
-        RowLayout {
-            id: compactRow
+        // Row 2: Responsive wrapping Flow (visible when compact < 1180; zero clipping or horizontal overflow)
+        Item {
+            id: compactActionHolder
             visible: headerRect.isCompact
             Layout.fillWidth: true
-            Layout.preferredHeight: 32
-            spacing: 0
+            Layout.preferredHeight: visible ? actionButtonsRow.implicitHeight : 0
+        }
 
-            Flickable {
-                id: compactFlickable
-                Layout.fillWidth: true
-                Layout.preferredHeight: 32
-                contentWidth: actionButtonsRow.implicitWidth
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
+        // Row 3: Inline Newtonian 2-option Rebuild All chooser bar (wraps cleanly on small windows)
+        Item {
+            id: headerRebuildChooser
+            Layout.fillWidth: true
+            readonly property bool isOpen: headerRect.rebuildMenuOpen && !headerRect.view.isRebuilding
+            Layout.preferredHeight: isOpen ? (headerChooserBg.implicitHeight + 2) : 0
+            opacity: isOpen ? 1.0 : 0.0
+            visible: Layout.preferredHeight > 1
+            clip: true
 
-                Item {
-                    id: compactActionHolder
-                    width: actionButtonsRow.implicitWidth
-                    height: 32
+            Behavior on Layout.preferredHeight {
+                SpringAnimation { spring: 3.8; damping: 0.38; mass: 0.9; epsilon: 0.5 }
+            }
+            Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+            Rectangle {
+                id: headerChooserBg
+                width: parent.width
+                implicitHeight: headerChooserFlow.implicitHeight + 14
+                radius: 7
+                color: "#091A18"
+                border.color: "#0F766E"
+                border.width: 1
+
+                Flow {
+                    id: headerChooserFlow
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 7
+                    spacing: 8
+
+                    Text {
+                        text: {
+                            var isFiltered = (headerRect.view.activeServiceFilter !== "all" || headerRect.view.searchText !== "")
+                            var scope = isFiltered ? "filtered creators" : "all creators"
+                            return "🗂️ Rebuild " + scope + ":"
+                        }
+                        font.family: "Segoe UI, Inter, sans-serif"
+                        font.pixelSize: 11
+                        font.weight: 600
+                        color: "#99F6E4"
+                        height: 28
+                        verticalAlignment: Text.AlignVCenter
+                    }
+
+                    // 1) Rebuild Local Layout (All / Filtered)
+                    Rectangle {
+                        objectName: "watchlistHeaderReorganizeAllBtn"
+                        height: 28
+                        implicitWidth: hdrLayoutRow.implicitWidth + 18
+                        width: headerChooserFlow.width > 0 ? Math.min(implicitWidth, headerChooserFlow.width) : implicitWidth
+                        clip: true
+                        radius: 6
+                        color: hdrLayoutMouse.pressed ? "#062A24" : (hdrLayoutMouse.containsMouse ? "#0D3D35" : "#082923")
+                        border.color: hdrLayoutMouse.containsMouse ? "#34D399" : "#10B981"
+                        border.width: 1.1
+                        Behavior on color { ColorAnimation { duration: 110 } }
+                        scale: hdrLayoutMouse.pressed ? 0.94 : (hdrLayoutMouse.containsMouse ? 1.03 : 1.0)
+                        transformOrigin: Item.Center
+                        Behavior on scale { SpringAnimation { spring: 4.5; damping: 0.35; mass: 0.8; epsilon: 0.005 } }
+
+                        Row {
+                            id: hdrLayoutRow
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Text { text: "🗂️"; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter }
+                            Text {
+                                text: headerRect.view.tr("watchlist_rebuild_layout_btn", "Rebuild Local Layout")
+                                font.family: "Segoe UI, sans-serif"
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                color: "#A7F3D0"
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        MouseArea {
+                            id: hdrLayoutMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            ToolTip.visible: containsMouse
+                            ToolTip.delay: 220
+                            ToolTip.text: headerRect.view.tr(
+                                "watchlist_rebuild_layout_all_tip",
+                                "Pick folder and naming settings and reorganize existing files & folders on disk (offline, instant)"
+                            )
+                            onClicked: {
+                                headerRect.rebuildMenuOpen = false
+                                var isFiltered = (headerRect.view.activeServiceFilter !== "all" || headerRect.view.searchText !== "")
+                                var count = (headerRect.view.bridge && headerRect.view.bridge.watchlistModel)
+                                    ? headerRect.view.bridge.watchlistModel.count
+                                    : 0
+                                var scopeLabel = isFiltered
+                                    ? ("Filtered Watchlist Creators (" + count + ")")
+                                    : ("All Watchlist Creators" + (count > 0 ? (" (" + count + ")") : ""))
+                                headerRect.view.openLayoutRebuildModalForAll(isFiltered, scopeLabel)
+                            }
+                        }
+                    }
+
+                    // 2) Check Missing & Match Disk (All / Filtered)
+                    Rectangle {
+                        objectName: "watchlistHeaderCheckMissingAllBtn"
+                        height: 28
+                        implicitWidth: hdrMissingRow.implicitWidth + 18
+                        width: headerChooserFlow.width > 0 ? Math.min(implicitWidth, headerChooserFlow.width) : implicitWidth
+                        clip: true
+                        radius: 6
+                        color: hdrMissingMouse.pressed ? "#0A2533" : (hdrMissingMouse.containsMouse ? "#0E3447" : "#09212E")
+                        border.color: hdrMissingMouse.containsMouse ? "#38BDF8" : "#0284C7"
+                        border.width: 1.1
+                        Behavior on color { ColorAnimation { duration: 110 } }
+                        scale: hdrMissingMouse.pressed ? 0.94 : (hdrMissingMouse.containsMouse ? 1.03 : 1.0)
+                        transformOrigin: Item.Center
+                        Behavior on scale { SpringAnimation { spring: 4.5; damping: 0.35; mass: 0.8; epsilon: 0.005 } }
+
+                        Row {
+                            id: hdrMissingRow
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Text { text: "🔍"; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter }
+                            Text {
+                                text: headerRect.view.tr("watchlist_check_missing_btn", "Check Missing & Match Disk")
+                                font.family: "Segoe UI, sans-serif"
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                color: "#BAE6FD"
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        MouseArea {
+                            id: hdrMissingMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            ToolTip.visible: containsMouse
+                            ToolTip.delay: 220
+                            ToolTip.text: headerRect.view.tr(
+                                "watchlist_rebuild_all_tip",
+                                "Scan each creator's folder on disk, match files against online posts, refresh Archive & Browser badges, and find missing posts"
+                            )
+                            onClicked: {
+                                headerRect.rebuildMenuOpen = false
+                                if (headerRect.view.bridge) {
+                                    var isFiltered = (headerRect.view.activeServiceFilter !== "all" || headerRect.view.searchText !== "")
+                                    headerRect.view.bridge.rebuildAllWatchlist(isFiltered)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
-    // Shared Action Buttons Row: docks to wideActionHolder or compactActionHolder
-    Row {
+    // Shared Action Buttons Flow: docks to wideActionHolder (single line) or compactActionHolder (wrapping Flow)
+    Flow {
         id: actionButtonsRow
         parent: headerRect.isCompact ? compactActionHolder : wideActionHolder
+        width: headerRect.isCompact ? Math.max(120, compactActionHolder.width) : undefined
         spacing: 6
-        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
 
         // Download All Updates button
         Rectangle {
@@ -488,6 +634,18 @@ Rectangle {
                     font.weight: 600
                     color: "#6EE7B7"
                 }
+                Text {
+                    visible: !headerRect.view.isRebuilding
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "▼"
+                    font.pixelSize: 8
+                    color: "#34D399"
+                    rotation: headerRect.rebuildMenuOpen ? 180 : 0
+                    transformOrigin: Item.Center
+                    Behavior on rotation {
+                        SpringAnimation { spring: 3.5; damping: 0.32; mass: 0.9; epsilon: 0.25 }
+                    }
+                }
             }
 
             MouseArea {
@@ -502,12 +660,17 @@ Rectangle {
                         var cur = headerRect.view.rebuildCurrentName
                         return (cur ? ("Rebuilding " + cur + " — click to stop") : "Click to stop rebuilding")
                     }
-                    return headerRect.view.tr("watchlist_rebuild_all_tip", "Scan each creator's folder on disk, match files against their online posts, and refresh Archive & Browser on-disk badges")
+                    return headerRect.view.tr("watchlist_rebuild_menu_tip", "Choose: Rebuild Local Layout (apply folder/naming settings offline) or Check Missing & Match Disk (online lookup)")
                 }
                 onClicked: {
-                    if (headerRect.view.bridge) {
-                        var isFiltered = (headerRect.view.activeServiceFilter !== "all" || headerRect.view.searchText !== "")
-                        headerRect.view.bridge.rebuildAllWatchlist(isFiltered)
+                    if (headerRect.view.isRebuilding) {
+                        headerRect.rebuildMenuOpen = false
+                        if (headerRect.view.bridge) {
+                            var isFiltered = (headerRect.view.activeServiceFilter !== "all" || headerRect.view.searchText !== "")
+                            headerRect.view.bridge.rebuildAllWatchlist(isFiltered)
+                        }
+                    } else {
+                        headerRect.rebuildMenuOpen = !headerRect.rebuildMenuOpen
                     }
                 }
             }

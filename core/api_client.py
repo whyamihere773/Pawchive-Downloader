@@ -30,7 +30,7 @@ if __name__ == "__main__" or "core" not in sys.modules:
 
 from core.logger import logger
 from core.parser import URLParseResult
-from core.text_utils import clean_text
+from core.text_utils import clean_text, format_profile_creator_name
 from core.providers import cookie_for_url, is_disabled, disabled_message, provider_for_host
 from core.api_listings_profile import ApiListingsProfileMixin
 from core.api_content_fetcher import ApiContentFetcherMixin
@@ -325,7 +325,7 @@ class KemonoApiClient(ApiListingsProfileMixin, ApiContentFetcherMixin):
                     resolved = {k: resolve(v) for k, v in c_dict.items()}
                     uid = str(resolved.get("id") or "").strip()
                     svc = str(resolved.get("service") or "").strip().lower()
-                    name = resolved.get("displayName") or resolved.get("name") or uid
+                    name = format_profile_creator_name(resolved, fallback=uid)
                     avatar = f"https://img.cum.st/creator/{svc}/{uid}/avatar.webp"
                     if uid and svc:
                         results.append({
@@ -485,7 +485,7 @@ class KemonoApiClient(ApiListingsProfileMixin, ApiContentFetcherMixin):
                                     continue
                                 uid = str(c_obj.get("id") or "").strip()
                                 svc = str(c_obj.get("service") or "").strip().lower()
-                                name = c_obj.get("displayName") or c_obj.get("name") or uid
+                                name = format_profile_creator_name(c_obj, fallback=uid)
                                 if uid and svc:
                                     items.append({
                                         "id": uid,

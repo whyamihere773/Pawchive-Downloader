@@ -1,8 +1,8 @@
 {
-    "version": "1.5.0",
+    "version": "1.5.1",
     "commit": "",
     "short_commit": "",
-    "date": "2026-12-04",
+    "date": "2026-12-06",
     "channel": "release",
     "history": [
         {
@@ -259,6 +259,11 @@
             "version": "1.5.0",
             "date": "2026-12-04",
             "notes": "Added custom HTTP/HTTPS/SOCKS5 proxy and bare-port selection inside both the in-app Update dialog and the standalone Updater (fixing HTTPS update timeouts behind firewalls/VPNs), and added an opt-in setting to set downloaded image/video Modified (and Windows Created) timestamps to each post's original published date and time for Immich and media libraries."
+        },
+        {
+            "version": "1.5.1",
+            "date": "2026-12-06",
+            "notes": "Added 2-option Watchlist Rebuild chooser with a 3-tab Rebuild Settings & Layout modal (offline folder layout, local file processing including WebP/sidecars/timestamps/audio tags/SHA-256 deduplication, and online filters with explicit Missing/New vs Full Re-download modes) plus Check Missing & Match Disk; fixed Watchlist header/card overflows on narrow windows; fixed missing .zip/.rar/.7z archive detection when display names omit extensions (#56); fixed post titles containing angle-bracketed text losing enclosed words (#55); fixed creator default folder collisions by preserving unique @handles; and fixed Watchlist Settings 'Default' folder resets reverting after save or reload."
         }
     ]
 }

@@ -126,8 +126,9 @@ class WatchlistManager(WatchlistStorageMixin, WatchlistPostsMixin):
             # Update last download info but don't touch auto_check preference
             if last_post_date or last_post_id:
                 self._advance_cutoff(existing, last_post_id, last_post_date)
-            # Update name in case it resolved better
-            if creator_name and creator_name != user_id:
+            # Update name in case it resolved better (never strip an existing '(@handle)' disambiguator)
+            from core.text_utils import is_creator_name_downgrade
+            if creator_name and creator_name != user_id and not is_creator_name_downgrade(existing.creator_name, creator_name):
                 old_was_numeric = (existing.creator_name == user_id or not existing.creator_name)
                 existing.creator_name = creator_name
                 # If existing download_dir was tied to numeric user_id, auto-repair folder name
@@ -375,7 +376,8 @@ class WatchlistManager(WatchlistStorageMixin, WatchlistPostsMixin):
             return len(changed)
 
     def set_download_dir(self, user_id: str, service: str, download_dir: str,
-                         custom_folder: Optional[bool] = None) -> bool:
+                         custom_folder: Optional[bool] = None,
+                         clear_extra_dirs: bool = False) -> bool:
         """Set or update the download directory for a watchlist artist."""
         with self._lock:
             existing = self._find(user_id, service)
@@ -388,6 +390,8 @@ class WatchlistManager(WatchlistStorageMixin, WatchlistPostsMixin):
                     existing.download_dirs = []
                 if norm not in existing.download_dirs:
                     existing.download_dirs.insert(0, norm)
+            elif clear_extra_dirs:
+                existing.download_dirs = []
             if custom_folder is not None:
                 existing.custom_folder = bool(custom_folder)
             self.save(existing)

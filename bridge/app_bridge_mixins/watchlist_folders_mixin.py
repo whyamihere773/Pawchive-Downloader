@@ -207,8 +207,29 @@ class WatchlistFoldersMixin(AppBridgeSignalsMixin):
         raw_dir = str(data.get("downloadDir") or "").strip() if "downloadDir" in data else None
         if raw_dir is not None:
             if not raw_dir:
-                self._watchlist_manager.set_download_dir(userId, service, "", custom_folder=False)
-                resolved_out = self.resolve_artist_download_dir(entry)
+                default_resolved = self.previewWatchlistResolvedFolder(userId, service, "", False)
+                old_key = self._norm_path_key(entry.download_dir) if entry.download_dir else ""
+                new_key = self._norm_path_key(default_resolved) if default_resolved else ""
+                prompt_move = bool(data.get("promptMoveIfNeeded", True)) and not conflict_bids
+                olds = self._folders_to_move(entry, default_resolved) if (default_resolved and old_key != new_key) else []
+                has_existing_files = False
+                if olds and prompt_move:
+                    for d in olds:
+                        for _, _, files in os.walk(d):
+                            if files:
+                                has_existing_files = True
+                                break
+                        if has_existing_files:
+                            break
+                if has_existing_files:
+                    self._request_folder_change(entry, default_resolved, custom_folder=False)
+                    move_prompt = True
+                    resolved_out = default_resolved
+                else:
+                    self._watchlist_manager.set_download_dir(
+                        userId, service, "", custom_folder=False, clear_extra_dirs=True
+                    )
+                    resolved_out = self.resolve_artist_download_dir(entry)
             else:
                 picked_as_leaf = bool(data.get("pickedAsLeaf", False))
                 resolved = self.resolve_explicit_watch_folder(entry, raw_dir, allow_empty_leaf=picked_as_leaf)
@@ -276,7 +297,9 @@ class WatchlistFoldersMixin(AppBridgeSignalsMixin):
             return
         raw = (download_dir or "").strip()
         if not raw:
-            if self._watchlist_manager.set_download_dir(userId, service, "", custom_folder=False):
+            if self._watchlist_manager.set_download_dir(
+                userId, service, "", custom_folder=False, clear_extra_dirs=True
+            ):
                 self._watchlist_model.refresh()
                 self.watchlistChanged.emit()
             return
@@ -343,12 +366,17 @@ class WatchlistFoldersMixin(AppBridgeSignalsMixin):
             out.append(os.path.normpath(d))
         return out
 
-    def _request_folder_change(self, entry, new_dir: str):
+    def _request_folder_change(self, entry, new_dir: str, *, custom_folder: bool = True):
         """Counts the files in the artist's current folder(s) (in the background: it can be a lot), then
         asks whether to move them (watchlistFolderChangeRequested), or changes the folder at once when
         there's nothing to move."""
         from core.folder_mover import count_files
         uid, svc = entry.user_id, entry.service
+        pending = getattr(self, "_pending_folder_change_custom", None)
+        if pending is None:
+            pending = {}
+            self._pending_folder_change_custom = pending
+        pending[(str(uid).lower(), str(svc).lower())] = bool(custom_folder)
         olds = self._folders_to_move(entry, new_dir)
 
         def _count():
@@ -377,11 +405,21 @@ class WatchlistFoldersMixin(AppBridgeSignalsMixin):
             return
         new_dir = os.path.normpath(new_dir)
         olds = self._folders_to_move(entry, new_dir)
+        pending = getattr(self, "_pending_folder_change_custom", None)
+        is_custom = pending.pop((str(userId).lower(), str(service).lower()), True) if isinstance(pending, dict) else True
 
         def _set(keep_old: bool):
-            entry.download_dir = new_dir
-            entry.download_dirs = [new_dir] + ([d for d in olds if os.path.isdir(d)] if keep_old else [])
-            entry.custom_folder = True
+            kept_olds = [d for d in olds if os.path.isdir(d)] if keep_old else []
+            if is_custom:
+                entry.download_dir = new_dir
+                entry.download_dirs = [new_dir] + kept_olds
+                entry.custom_folder = True
+            else:
+                # Resetting to default global location: keep download_dir empty so it follows
+                # the Downloader's default folder (and resolves to the disambiguated creator folder).
+                entry.download_dir = ""
+                entry.download_dirs = ([new_dir] + kept_olds) if kept_olds else []
+                entry.custom_folder = False
             self._watchlist_manager.save(entry)
             self._watchlist_model.refresh()
             self.watchlistChanged.emit()

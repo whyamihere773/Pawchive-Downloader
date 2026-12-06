@@ -82,7 +82,9 @@ def _collect_online_post_attachments(post: Dict[str, Any]) -> List[Dict[str, str
         if rel_low in seen_rel:
             continue
         seen_rel.add(rel_low)
+        from core.path_utils import ensure_filename_extension
         name = str(item.get("name") or item.get("originalFilename") or os.path.basename(clean_rel) or f"file_{idx}").strip()
+        name = ensure_filename_extension(name, source_path=clean_rel)
         stem, ext = os.path.splitext(name.lower())
         raw_sz = item.get("size") or item.get("file_size") or item.get("bytes") or 0
         try:

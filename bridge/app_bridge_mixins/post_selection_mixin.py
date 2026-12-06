@@ -325,9 +325,10 @@ class PostSelectionMixin(AppBridgeSignalsMixin):
                     thumb_url = str(pf["thumbnail"])
                     break
 
+        from core.text_utils import strip_html_tags_safe
         raw_content = raw_post.get("content") or raw_post.get("captionHtml") or raw_post.get("caption") or ""
         clean_content = re.sub(r"<br\s*/?>", "\n", str(raw_content), flags=re.IGNORECASE)
-        clean_content = _html.unescape(re.sub(r"<[^>]+>", "", clean_content).strip())
+        clean_content = _html.unescape(strip_html_tags_safe(clean_content, repl="").strip())
 
         has_video = any(pf.get("media_type") == "video" for pf in post_files)
         has_gif = any(pf.get("is_loop") or pf.get("ext") == ".gif" for pf in post_files)

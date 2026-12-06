@@ -362,8 +362,9 @@ class DownloadFetchMixin(AppBridgeSignalsMixin):
             else:
                 # ── Standard Kemono / Coomer / Pawchive Provider ───────────────
                 # 1. Fetch profile
+                from core.text_utils import format_profile_creator_name
                 profile = self.api_client.fetch_creator_profile(parsed)
-                creator_name = clean_text(profile.get("name", parsed.user_id) or parsed.user_id)
+                creator_name = format_profile_creator_name(profile, fallback=parsed.user_id)
                 self._creator_name = creator_name
                 self.creatorNameChanged.emit()
 

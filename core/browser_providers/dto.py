@@ -167,9 +167,10 @@ def html_to_readable_text(raw_html: str) -> str:
     text = str(raw_html or "")
     if not text:
         return ""
-    text = re.sub(r"(?i)<br\s*/?>", "\n", text)
-    text = re.sub(r"(?i)</(?:p|div|li|h[1-6]|blockquote|tr)>", "\n", text)
-    text = re.sub(r"<[^>]+>", " ", text)
+    from core.text_utils import strip_html_tags_safe
+    text, n1 = re.subn(r"(?i)<br\s*/?>", "\n", text)
+    text, n2 = re.subn(r"(?i)</(?:p|div|li|h[1-6]|blockquote|tr)>", "\n", text)
+    text = strip_html_tags_safe(text, repl=" ", assume_html=bool(n1 or n2))
     text = html_lib.unescape(text)
     lines = [re.sub(r"[ \t\r\f\v]+", " ", ln).strip() for ln in text.splitlines()]
     cleaned: List[str] = []
@@ -186,20 +187,24 @@ def html_to_readable_text(raw_html: str) -> str:
 
 
 def _infer_url_extension(name: str, url: str) -> str:
-    ext = os.path.splitext((name or "").split("?", 1)[0].split("#", 1)[0])[1].lower()
-    if ext:
-        return ext
+    from core.path_utils import ensure_filename_extension, extract_valid_extension
+
     clean_url = (url or "").split("#", 1)[0]
-    ext = os.path.splitext(clean_url.split("?", 1)[0])[1].lower()
-    if ext:
-        return ext
+    url_ext = extract_valid_extension(clean_url)
+    if name:
+        resolved_name = ensure_filename_extension(name, source_path=clean_url)
+        name_ext = extract_valid_extension(resolved_name)
+        if name_ext:
+            return name_ext
+    if url_ext:
+        return url_ext
     if "?" in clean_url:
         try:
             qs = urllib.parse.parse_qs(clean_url.split("?", 1)[1])
             for key in ("f", "filename", "file", "name"):
                 vals = qs.get(key)
                 if vals and vals[0]:
-                    qext = os.path.splitext(vals[0])[1].lower()
+                    qext = extract_valid_extension(vals[0])
                     if qext:
                         return qext
         except Exception:
@@ -277,8 +282,11 @@ def resolve_kemono_media_urls(
     if not raw_p:
         return None
 
+    from core.path_utils import ensure_filename_extension
+
     clean_domain = (base_domain or "pawchive.pw").strip().lower()
     fname = str(fobj.get("name") or os.path.basename(raw_p.split("?")[0])).strip().rstrip(".,;!?")
+    fname = ensure_filename_extension(fname, source_path=raw_p)
     srv = str(
         fobj.get("server")
         or (post_raw.get("server") if isinstance(post_raw, dict) else "")

@@ -380,6 +380,7 @@ Rectangle {
 
                             Text {
                                 text: model.title || "Untitled"
+                                textFormat: Text.PlainText
                                 font.family: "Segoe UI, sans-serif"
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold

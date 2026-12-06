@@ -15,7 +15,7 @@ from core.filter_options import safe_int
 from core.logger import logger
 from core.parser import URLParseResult
 from core.providers import is_disabled
-from core.text_utils import clean_text
+from core.text_utils import clean_text, format_profile_creator_name
 
 _COOMER_FAMILY_SERVICES = {"onlyfans", "fansly", "candfans"}
 
@@ -206,9 +206,9 @@ class ApiListingsProfileMixin:
             return None
         profile = self.fetch_creator_profile(parsed)
         if profile and isinstance(profile, dict):
-            name = profile.get("displayName") or profile.get("name") or profile.get("username")
-            if name and str(name).strip() != str(parsed.user_id).strip():
-                return clean_text(str(name))
+            name = format_profile_creator_name(profile)
+            if name and name != str(parsed.user_id).strip():
+                return name
         return None
 
     def fetch_creator_profile(self, parsed: URLParseResult) -> Dict[str, Any]:
@@ -237,8 +237,10 @@ class ApiListingsProfileMixin:
                 try:
                     data = resp.json()
                     if isinstance(data, dict):
-                        raw_name = data.get("displayName") or data.get("name") or data.get("username")
-                        name = clean_text(raw_name) if raw_name else None
+                        raw_handle = clean_text(data.get("username") or data.get("name"))
+                        if data.get("displayName") and raw_handle and not data.get("username"):
+                            data["username"] = raw_handle
+                        name = format_profile_creator_name(data)
                         if name and name != uid_str:
                             data["name"] = name
                             logger.success(f"Creator: {name!r}  service={parsed.service}  id={parsed.user_id}", category="api")

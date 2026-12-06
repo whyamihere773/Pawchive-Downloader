@@ -221,8 +221,9 @@ class KnownMatcherMixin:
     def _clean_content_text(cls, content: Optional[str]) -> str:
         if not content or not isinstance(content, str):
             return ""
+        from core.text_utils import strip_html_tags_safe
         snippet = content[:1500]
-        snippet = re.sub(r'<[^>]+>', ' ', snippet)
+        snippet = strip_html_tags_safe(snippet, repl=" ")
         snippet = snippet.replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", '"').replace("&#39;", "'")
         return snippet
 

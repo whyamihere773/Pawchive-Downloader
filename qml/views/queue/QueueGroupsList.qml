@@ -100,6 +100,7 @@ SmoothListView {
                     Layout.minimumWidth: 40
                     Layout.alignment: Qt.AlignVCenter
                     text: modelData.postTitle
+                    textFormat: Text.PlainText
                     font.family: "Segoe UI, sans-serif"
                     font.pixelSize: 12
                     color: "#94A3B8"

@@ -435,3 +435,78 @@ def subprocess_env_kwargs(
     """Return ``{'env': ...}`` when cleaned/custom env is needed, else ``{}``."""
     cleaned = clean_subprocess_env(env=env, extra=extra)
     return {"env": cleaned} if cleaned is not None else {}
+
+
+_VALID_EXT_RE = re.compile(r"^\.(?:[a-z][a-z0-9]{0,9}|7z|3gp|3g2)$")
+
+_KNOWN_COMMON_EXTS = frozenset({
+    # Images
+    ".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".gif", ".webp", ".bmp", ".tiff", ".tif",
+    ".avif", ".heic", ".heif", ".apng", ".svg", ".ico", ".raw", ".cr2", ".nef", ".dng",
+    # Videos
+    ".mp4", ".m4v", ".mkv", ".webm", ".mov", ".avi", ".flv", ".wmv", ".mpg", ".mpeg",
+    ".ts", ".m2ts", ".3gp", ".3g2", ".ogv", ".m3u8",
+    # Audio
+    ".mp3", ".wav", ".flac", ".ogg", ".oga", ".m4a", ".aac", ".opus", ".wma", ".aiff", ".mid", ".midi",
+    # Archives
+    ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".iso", ".cbz", ".cbr", ".zst", ".lz4", ".cab",
+    # Art / Documents / 3D / Software
+    ".pdf", ".psd", ".psb", ".clip", ".sai", ".sai2", ".kra", ".mdp", ".ai", ".eps", ".procreate",
+    ".abr", ".brushset", ".sut", ".txt", ".md", ".rtf", ".doc", ".docx", ".xls", ".xlsx", ".csv",
+    ".json", ".xml", ".html", ".htm", ".epub", ".mobi", ".swf", ".fla", ".blend", ".fbx", ".obj",
+    ".stl", ".glb", ".gltf", ".vrm", ".pmx", ".pmd", ".unitypackage", ".apk", ".exe", ".msi", ".dmg",
+    ".bin", ".torrent", ".srt", ".ass", ".vtt", ".lrc", ".ttf", ".otf",
+})
+
+
+def extract_valid_extension(path_or_url: str) -> str:
+    """Return a clean lowercase file extension (e.g. '.zip') from a path or URL, or '' if none/invalid."""
+    if not path_or_url:
+        return ""
+    clean = str(path_or_url).split("#", 1)[0].split("?", 1)[0].strip().rstrip(".,;!?")
+    if not clean:
+        return ""
+    base = clean.replace("\\", "/").rsplit("/", 1)[-1]
+    if not base or "." not in base:
+        return ""
+    _, ext = os.path.splitext(base)
+    ext_low = ext.lower()
+    if _VALID_EXT_RE.fullmatch(ext_low):
+        return ext_low
+    return ""
+
+
+def ensure_filename_extension(raw_name: str, source_path: str = "", mime_ext: str = "") -> str:
+    """Ensure `raw_name` carries a real file extension derived from `source_path` or `mime_ext` when missing.
+
+    Handles server attachments whose display name omits the extension (e.g. name='HanSongYi',
+    path='/173/10/...124.zip' -> 'HanSongYi.zip') or contains non-extension dots such as version
+    numbers ('Pack v1.2' + '...zip' -> 'Pack v1.2.zip'), without modifying valid extensions.
+    """
+    name = str(raw_name or "").strip().rstrip(".,;!?")
+    path_ext = extract_valid_extension(source_path)
+    m_ext = str(mime_ext or "").strip().lower()
+    if m_ext and not m_ext.startswith("."):
+        m_ext = "." + m_ext
+    if m_ext and not _VALID_EXT_RE.fullmatch(m_ext):
+        m_ext = ""
+    fallback_ext = path_ext or m_ext
+    if not name:
+        return fallback_ext
+    if not fallback_ext:
+        return name
+
+    _, cur_ext_raw = os.path.splitext(name)
+    cur_ext = cur_ext_raw.lower()
+    if not cur_ext:
+        return f"{name}{fallback_ext}"
+    if cur_ext == fallback_ext:
+        return name
+    if not _VALID_EXT_RE.fullmatch(cur_ext):
+        src_raw_ext = os.path.splitext(str(source_path or "").split("#", 1)[0].split("?", 1)[0])[1].lower()
+        if src_raw_ext and src_raw_ext == cur_ext:
+            return name
+        return f"{name}{fallback_ext}"
+    if path_ext in _KNOWN_COMMON_EXTS and cur_ext not in _KNOWN_COMMON_EXTS:
+        return f"{name}{path_ext}"
+    return name

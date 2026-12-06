@@ -40,6 +40,7 @@ Item {
     property var  rebuildingArtists: ({})
     property var  rebuildSummaries: ({})
     property var  expandedRebuildMenus: ({})
+    property var  expandedRebuildChoosers: ({})
     property string searchText: ""
     property string activeServiceFilter: "all"
     property bool showAddDialog: false
@@ -102,6 +103,11 @@ Item {
             var copy = Object.assign({}, root.rebuildingArtists)
             if (rebuilding) {
                 copy[key] = true
+                if (root.expandedRebuildChoosers[key]) {
+                    var cCopy = Object.assign({}, root.expandedRebuildChoosers)
+                    delete cCopy[key]
+                    root.expandedRebuildChoosers = cCopy
+                }
             } else {
                 delete copy[key]
             }
@@ -512,6 +518,14 @@ Item {
         }
     }
 
+    function openLayoutRebuildModalForCreator(uid, svc, creatorName) {
+        watchlistLayoutModal.openForCreator(uid, svc, creatorName)
+    }
+
+    function openLayoutRebuildModalForAll(filteredOnly, scopeLabel) {
+        watchlistLayoutModal.openForAll(filteredOnly, scopeLabel)
+    }
+
     WatchlistRedownloadModal {
         id: watchlistRedownloadModal
         objectName: "watchlistRedownloadModal"
@@ -519,5 +533,11 @@ Item {
         onOpenSettingsRequested: function(uid, svc) {
             watchlistSettingsModal.open(uid, svc)
         }
+    }
+
+    WatchlistLayoutModal {
+        id: watchlistLayoutModal
+        objectName: "watchlistLayoutModal"
+        bridge: root.bridge
     }
 }

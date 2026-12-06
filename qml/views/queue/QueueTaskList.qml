@@ -216,6 +216,7 @@ delegate: Rectangle {
 
             Text {
                 text: model.creatorName + " [" + model.service + "]: " + model.postTitle
+                textFormat: Text.PlainText
                 font.family: "Segoe UI, sans-serif"
                 font.pixelSize: 11
                 color: "#64748B"

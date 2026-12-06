@@ -356,8 +356,9 @@ class GalleryRenameMixin(AppBridgeSignalsMixin):
                 if matched_record:
                     raw_caption = matched_record.content or matched_record.title
                     if raw_caption:
+                        from core.text_utils import strip_html_tags_safe
                         raw_caption = re.sub(r'<br\s*/?>', ' ', raw_caption, flags=re.IGNORECASE)
-                        raw_caption = re.sub(r'<[^>]+>', ' ', raw_caption)
+                        raw_caption = strip_html_tags_safe(raw_caption, repl=" ")
                         import html as _html
                         raw_caption = _html.unescape(raw_caption)
                         raw_caption = re.sub(r'[\r\n\t]+', ' ', raw_caption)
@@ -380,8 +381,9 @@ class GalleryRenameMixin(AppBridgeSignalsMixin):
                                 jdata = json.load(jf)
                                 raw_c = jdata.get("captionText") or jdata.get("caption") or jdata.get("raw_content") or jdata.get("content")
                                 if raw_c:
+                                    from core.text_utils import strip_html_tags_safe
                                     raw_c = re.sub(r'<br\s*/?>', ' ', str(raw_c), flags=re.IGNORECASE)
-                                    raw_c = re.sub(r'<[^>]+>', ' ', raw_c)
+                                    raw_c = strip_html_tags_safe(raw_c, repl=" ")
                                     import html as _html
                                     raw_c = _html.unescape(raw_c)
                                     raw_c = re.sub(r'[\r\n\t]+', ' ', raw_c)

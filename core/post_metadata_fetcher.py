@@ -265,9 +265,10 @@ class PostMetadataFetcher:
             if isinstance(tags, str):
                 tags = [t.strip() for t in tags.split(",") if t.strip()]
 
+            from core.text_utils import strip_html_tags_safe
             # Clean caption text for filesystem and renaming tokens
             clean_caption = re.sub(r'<br\s*/?>', ' ', str(raw_content), flags=re.IGNORECASE)
-            clean_caption = re.sub(r'<[^>]+>', ' ', clean_caption)
+            clean_caption = strip_html_tags_safe(clean_caption, repl=" ")
             import html as _html
             clean_caption = _html.unescape(clean_caption)
             clean_caption = re.sub(r'[\r\n\t]+', ' ', clean_caption)

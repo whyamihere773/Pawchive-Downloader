@@ -51,7 +51,7 @@ class WatchlistEntry:
             "url": self.url, "service": self.service, "domain": self.domain, "user_id": self.user_id,
             "creator_name": self.creator_name, "last_post_id": self.last_post_id,
             "last_post_date": self.last_post_date, "added_at": self.added_at, "auto_check": self.auto_check,
-            "download_dir": self.download_dir or (dirs[0] if dirs else ""), "download_dirs": dirs,
+            "download_dir": self.download_dir or "", "download_dirs": dirs,
             "ignored_post_ids": list(self.ignored_post_ids or []),
             "cutoff_day_ids": list(self.cutoff_day_ids or []),
             "is_favorite": bool(self.is_favorite),
@@ -63,10 +63,9 @@ class WatchlistEntry:
         return d
 
     def to_dict(self) -> Dict[str, Any]:
-        # Sync primary download_dir with the first valid entry in download_dirs
-        if self.download_dirs and not self.download_dir:
-            self.download_dir = self.download_dirs[0]
-        elif self.download_dir and self.download_dir not in self.download_dirs:
+        # Keep primary download_dir registered in download_dirs when set, without
+        # resurrecting a cleared default download_dir from historical download_dirs.
+        if self.download_dir and self.download_dir not in self.download_dirs:
             self.download_dirs.insert(0, self.download_dir)
 
         d = asdict(self)
@@ -94,6 +93,8 @@ class WatchlistEntry:
             if norm_single not in norm_dirs:
                 norm_dirs.insert(0, norm_single)
 
+        has_explicit_dir_key = "download_dir" in d
+        resolved_single_dir = single_dir if has_explicit_dir_key else (norm_dirs[0] if norm_dirs else "")
         return cls(
             url=d.get("url", ""),
             service=d.get("service", ""),
@@ -105,7 +106,7 @@ class WatchlistEntry:
             added_at=d.get("added_at", ""),
             auto_check=bool(d.get("auto_check", False)),
             new_post_count=0,
-            download_dir=single_dir or (norm_dirs[0] if norm_dirs else ""),
+            download_dir=resolved_single_dir,
             download_dirs=norm_dirs,
             options=d.get("options", {}) if isinstance(d.get("options"), dict) else {},
             ignored_post_ids=list(d.get("ignored_post_ids", [])) if isinstance(d.get("ignored_post_ids"), list) else [],

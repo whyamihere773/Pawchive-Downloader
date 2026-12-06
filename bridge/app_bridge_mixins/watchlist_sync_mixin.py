@@ -211,8 +211,9 @@ class WatchlistSyncMixin(AppBridgeSignalsMixin):
                 parsed = KemonoURLParser.parse(entry.url or f"https://{entry.domain}/{entry.service}/user/{entry.user_id}")
                 if parsed.is_valid and hasattr(self.api_client, "resolve_creator_name"):
                     try:
+                        from core.text_utils import is_creator_name_downgrade
                         resolved = self.api_client.resolve_creator_name(parsed)
-                        if resolved and resolved != entry.user_id and resolved != entry.creator_name:
+                        if resolved and resolved != entry.user_id and resolved != entry.creator_name and not is_creator_name_downgrade(entry.creator_name, resolved):
                             old_name = entry.creator_name
                             entry.creator_name = resolved
                             self._watchlist_manager.save(entry)
@@ -305,6 +306,7 @@ class WatchlistSyncMixin(AppBridgeSignalsMixin):
         - Otherwise, if folder is a parent directory (e.g. D:\Archive), assign folder/creator [service].
         """
         from core.filter_engine import FilterEngine
+        from core.text_utils import strip_creator_handle
         clean_c = FilterEngine.clean_filesystem_text(creator_name, max_len=80, fallback="creator")
         raw = (folder or "").strip()
         if not raw:
@@ -314,6 +316,10 @@ class WatchlistSyncMixin(AppBridgeSignalsMixin):
         base = os.path.basename(folder)
         if is_creator_folder(base, clean_c, service) or (service and base.lower().startswith(f"{clean_c.lower()} [")):
             return folder
+        bare_c = FilterEngine.clean_filesystem_text(strip_creator_handle(creator_name), max_len=80, fallback="creator")
+        if bare_c and bare_c.lower() != clean_c.lower():
+            if is_creator_folder(base, bare_c, service) or (service and base.lower().startswith(f"{bare_c.lower()} [")):
+                return folder
         return pick_creator_folder(folder, clean_c, service)
 
     @staticmethod

@@ -399,17 +399,24 @@ class DownloaderTaskBuilderMixin:
 
             # Filter posts by video length if enabled
             if getattr(options, "video_duration_filter_enabled", False):
+                from core.path_utils import ensure_filename_extension
                 video_candidates = []
                 mf = post.get("file")
                 if isinstance(mf, dict):
-                    mfn = (mf.get("name") or mf.get("originalFilename") or "").lower()
+                    mfn = ensure_filename_extension(
+                        mf.get("name") or mf.get("originalFilename") or "",
+                        source_path=str(mf.get("path") or mf.get("url") or ""),
+                    ).lower()
                     _, ext = os.path.splitext(mfn)
                     if ext in MediaTypes.VIDEO_EXTS or (mf.get("mimeType") or "").startswith("video/"):
                         video_candidates.append(mf)
 
                 for att in (post.get("attachments") or []):
                     if isinstance(att, dict):
-                        atn = (att.get("name") or att.get("originalFilename") or "").lower()
+                        atn = ensure_filename_extension(
+                            att.get("name") or att.get("originalFilename") or "",
+                            source_path=str(att.get("path") or att.get("url") or ""),
+                        ).lower()
                         _, ext = os.path.splitext(atn)
                         if ext in MediaTypes.VIDEO_EXTS or (att.get("mimeType") or "").startswith("video/"):
                             video_candidates.append(att)
@@ -501,7 +508,11 @@ class DownloaderTaskBuilderMixin:
                 post_caption or
                 ""
             )
-            caption_clean = post_caption or re.sub(r'<[^>]+>', '', re.sub(r'<br\s*/?>', '\n', str(caption_text), flags=re.IGNORECASE)).strip()
+            from core.text_utils import strip_html_tags_safe
+            caption_clean = post_caption or strip_html_tags_safe(
+                re.sub(r'<br\s*/?>', '\n', str(caption_text), flags=re.IGNORECASE),
+                repl="",
+            ).strip()
             _pw_search_text = caption_clean
             if post.get("comments_text"):
                 _pw_search_text += "\n" + post.get("comments_text")

@@ -59,6 +59,7 @@ Item {
         root.targetService = String(s.service || svc)
         root.creatorName = String(s.creatorName || uid)
         root.downloadDir = String(s.downloadDir || "")
+        folderField.text = root.downloadDir
         root.resolvedPreview = String(s.resolvedDir || "")
         root.pickedAsLeaf = false
         root.lastBrowsedResolved = ""
@@ -321,6 +322,7 @@ Item {
                                             root.pickedAsLeaf = Boolean(res.isLeaf)
                                             root.lastBrowsedResolved = String(res.resolved)
                                             root.downloadDir = String(res.resolved)
+                                            folderField.text = root.downloadDir
                                             root.resolvedPreview = String(res.resolved)
                                         }
                                     }
@@ -333,6 +335,7 @@ Item {
                                     tooltip: "Clear custom folder and follow Downloader's default folder"
                                     onClicked: {
                                         root.downloadDir = ""
+                                        folderField.text = ""
                                         root.pickedAsLeaf = false
                                         root.lastBrowsedResolved = ""
                                         root.updateFolderPreview()

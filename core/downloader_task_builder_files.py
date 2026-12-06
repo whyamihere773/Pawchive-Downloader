@@ -21,7 +21,7 @@ from core.downloader_models import (
 from core.filter_engine import FilterEngine, FilterOptions, MediaTypes, fit_path_for_windows
 from core.filter_options import safe_int
 from core.logger import logger
-from core.path_utils import post_id_tag
+from core.path_utils import ensure_filename_extension, extract_valid_extension, post_id_tag
 from core.providers import is_direct_provider, is_disabled
 
 
@@ -32,6 +32,12 @@ _MIME_EXT_MAP = {
     "video/x-matroska": ".mkv", "video/avi": ".avi",
     "audio/mpeg": ".mp3", "audio/ogg": ".ogg", "audio/wav": ".wav",
     "audio/flac": ".flac", "audio/aac": ".aac",
+    "application/zip": ".zip", "application/x-zip-compressed": ".zip",
+    "application/x-rar-compressed": ".rar", "application/vnd.rar": ".rar",
+    "application/x-7z-compressed": ".7z", "application/gzip": ".gz",
+    "application/x-tar": ".tar", "application/x-bzip2": ".bz2",
+    "application/x-xz": ".xz", "application/pdf": ".pdf",
+    "image/vnd.adobe.photoshop": ".psd",
 }
 
 
@@ -418,24 +424,28 @@ class DownloaderTaskBuilderFilesMixin:
             if fobj.get("locked"):
                 continue
 
+            rel_path = fobj.get("path") or fobj.get("storageKey") or ""
+            if not rel_path:
+                continue
+
             raw_name = fobj.get("name") or fobj.get("originalFilename") or ""
             # API responses can include trailing commas/punctuation in filenames
             # (e.g. "cover.jpeg,") that corrupt CDN query params and file extensions.
             raw_name = raw_name.strip().rstrip(".,;!?")
-            # Derive extension from mimeType when filename is missing or has no extension
+            # Derive extension from attachment path or mimeType when filename is missing or omits its extension
+            # (e.g. Pawchive attachments like name='HanSongYi', path='/173/10/...124.zip').
             mime_type = fobj.get("mimeType") or fobj.get("mime_type") or ""
             mime_ext = _MIME_EXT_MAP.get(mime_type.lower().split(";")[0].strip(), "")
-            if not raw_name or not os.path.splitext(raw_name)[1]:
-                # No filename or no extension — build one from storageKey/id + mimeType
+            path_ext = extract_valid_extension(rel_path)
+            if not raw_name:
                 base_id = (
                     fobj.get("storageKey") or
                     fobj.get("sha256") or
                     str(fobj.get("id") or f"file_{file_idx}")
                 )
-                raw_name = f"{base_id}{mime_ext or '.jpg'}" if not raw_name else f"{raw_name}{mime_ext}"
-            rel_path = fobj.get("path") or fobj.get("storageKey") or ""
-            if not rel_path:
-                continue
+                raw_name = f"{base_id}{path_ext or mime_ext or '.jpg'}"
+            else:
+                raw_name = ensure_filename_extension(raw_name, source_path=rel_path, mime_ext=mime_ext)
 
             # Filter file (coerce stringified Postgres BIGINT bytes/size/fileSize safely)
             raw_bytes = fobj.get("bytes")

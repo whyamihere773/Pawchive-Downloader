@@ -212,9 +212,12 @@ class CumstBrowserProvider(BaseBrowserProvider):
         svc = str(raw.get("service") or "").strip().lower()
         if not cid or not svc:
             return None
-        disp = str(raw.get("displayName") or raw.get("name") or cid).strip()
-        handle = str(raw.get("name") or "").strip()
-        full_name = f"{disp} (@{handle})" if (handle and disp.lower() != handle.lower()) else disp
+        from core.text_utils import format_creator_display_name
+        full_name = format_creator_display_name(
+            raw.get("displayName") or raw.get("name"),
+            raw.get("name"),
+            fallback=cid,
+        )
         upd = self._format_cumst_date(raw.get("contentUpdated") or raw.get("updated") or raw.get("indexed"))
         raw_tags = raw.get("creatorTags") or []
         tag_names = []

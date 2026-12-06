@@ -555,9 +555,12 @@ class FilterEngine:
         if not text:
             return fallback
 
+        from core.text_utils import strip_html_tags_safe
         text = unicodedata.normalize("NFC", text)
-        text = re.sub(r'<[^>]+>', ' ', text)
+        text = strip_html_tags_safe(text, repl=" ")
         text = re.sub(r'[\r\n\t]+', ' ', text)
+        # Preserve angle-bracketed title text as square brackets (e.g. '<Shark Protocol> 1-3p' -> '[Shark Protocol] 1-3p')
+        text = re.sub(r'<([^<>]+)>', r'[\1]', text)
         text = re.sub(r'[\\/*?:"<>|\x00-\x1f\x7f]', '_', text)
 
         cleaned_chars = []
@@ -627,11 +630,13 @@ class FilterEngine:
         if not isinstance(post, dict):
             return fallback_title, ""
 
+        from core.text_utils import strip_html_tags_safe
+
         raw_title = post.get("title")
         if raw_title is not None:
             raw_title = str(raw_title).strip()
             raw_title = re.sub(r'<br\s*/?>', ' ', raw_title, flags=re.IGNORECASE)
-            raw_title = re.sub(r'<[^>]+>', ' ', raw_title)
+            raw_title = strip_html_tags_safe(raw_title, repl=" ")
             raw_title = html.unescape(raw_title).strip()
             if raw_title.lower() in ("null", "none"):
                 raw_title = ""
@@ -652,7 +657,7 @@ class FilterEngine:
         if raw_caption:
             raw_caption_str = str(raw_caption).strip()
             clean_caption = re.sub(r'<br\s*/?>', '\n', raw_caption_str, flags=re.IGNORECASE)
-            clean_caption = re.sub(r'<[^>]+>', '', clean_caption)
+            clean_caption = strip_html_tags_safe(clean_caption, repl="")
             clean_caption = html.unescape(clean_caption).strip()
 
         # If title is empty or generic, fall back to caption
