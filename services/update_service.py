@@ -29,17 +29,23 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from core.path_utils import clean_subprocess_env, subprocess_env_kwargs
 from services.update_proxy import (
+    DIRECT_PROXY_SENTINEL,
     apply_proxy,
     get_active_proxy,
+    get_active_proxy_source,
     get_saved_updater_proxy as _get_saved_updater_proxy_impl,
+    get_saved_updater_proxy_raw as _get_saved_updater_proxy_raw_impl,
     http_get_bytes,
     http_stream_download,
+    is_direct_override,
     normalize_proxy_url,
     resolve_proxy as _resolve_proxy_impl,
+    resolve_proxy_with_source as _resolve_proxy_with_source_impl,
     save_updater_proxy as _save_updater_proxy_impl,
+    set_active_proxy,
 )
 
 GITHUB_OWNER = "whyamihere773"
@@ -78,9 +84,19 @@ def resolve_proxy(app_dir: Optional[str] = None, plan: Optional[Dict[str, Any]] 
     return _resolve_proxy_impl(app_dir or get_app_dir(), plan)
 
 
+def resolve_proxy_with_source(app_dir: Optional[str] = None, plan: Optional[Dict[str, Any]] = None) -> Tuple[str, str]:
+    """Return `(proxy_url, source)` where `source` identifies explicit vs auto-detected proxies."""
+    return _resolve_proxy_with_source_impl(app_dir or get_app_dir(), plan)
+
+
 def get_saved_updater_proxy(app_dir: Optional[str] = None) -> str:
     """Read dedicated `updater_proxy_url` from `<app_dir>/config/settings.json`."""
     return _get_saved_updater_proxy_impl(app_dir or get_app_dir())
+
+
+def get_saved_updater_proxy_raw(app_dir: Optional[str] = None) -> str:
+    """Read normalized `updater_proxy_url` including `'direct'` when explicitly set."""
+    return _get_saved_updater_proxy_raw_impl(app_dir or get_app_dir())
 
 
 def save_updater_proxy(proxy_url: str, app_dir: Optional[str] = None) -> str:
@@ -96,9 +112,9 @@ def is_compiled() -> bool:
 
 
 def get_app_dir() -> str:
-    """The installation root (folder of the executable, or the project root from source)."""
+    """The installation root (real folder of the executable even via symlink, or project root from source)."""
     if is_compiled():
-        return os.path.dirname(os.path.abspath(sys.executable))
+        return os.path.dirname(os.path.realpath(sys.executable))
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -205,8 +221,19 @@ def _safe_dir_arg(app_dir: str) -> str:
     return "safe.directory=" + os.path.abspath(app_dir).replace("\\", "/")
 
 
-def git_command(app_dir: str, *args: str) -> List[str]:
-    return ["git", "-c", _safe_dir_arg(app_dir), *args]
+def git_command(
+    app_dir: str,
+    *args: str,
+    proxy_url: str = "",
+    force_direct: bool = False,
+) -> List[str]:
+    cmd = ["git", "-c", _safe_dir_arg(app_dir)]
+    if force_direct:
+        cmd.extend(["-c", "http.proxy=", "-c", "https.proxy="])
+    elif proxy_url and proxy_url != DIRECT_PROXY_SENTINEL:
+        cmd.extend(["-c", f"http.proxy={proxy_url}", "-c", f"https.proxy={proxy_url}"])
+    cmd.extend(args)
+    return cmd
 
 
 def _git_head(app_dir: str) -> str:
@@ -311,8 +338,16 @@ def _github_headers(accept: str = "application/vnd.github+json") -> Dict[str, st
     return headers
 
 
-def _get_json(url: str, timeout: float) -> Any:
-    raw, _ = http_get_bytes(url, headers=_github_headers(), timeout=timeout)
+def _default_diag_log(msg: str) -> None:
+    try:
+        from core.logger import logger
+        logger.debug(f"[Updater] {msg}", category="system")
+    except Exception:
+        pass
+
+
+def _get_json(url: str, timeout: float, on_log: Optional[Callable[[str], None]] = None) -> Any:
+    raw, _ = http_get_bytes(url, headers=_github_headers(), timeout=timeout, on_log=on_log or _default_diag_log)
     return json.loads(raw.decode("utf-8"))
 
 
@@ -324,6 +359,8 @@ def _http_error_text(e: Exception) -> str:
             return "Not found on GitHub."
         return f"GitHub answered {e.code}."
     low = str(e).lower()
+    if "socks" in low and ("missing dependencies" in low or "invalidschema" in low):
+        return "SOCKS5 proxy support requires PySocks (`pip install PySocks`) or use an HTTP proxy port."
     if isinstance(e, (urllib.error.URLError, TimeoutError)) or "timed out" in low or "timeout" in low or "proxy" in low or "connection" in low:
         return "Couldn't reach GitHub (HTTPS timeout/connection error). If you use a VPN/proxy, enter your proxy port or URL in Proxy settings and try again."
     return str(e) or e.__class__.__name__
@@ -376,15 +413,22 @@ def find_matching_release_asset(
     return best
 
 
-def check_for_updates(timeout: float = 12, proxy_url: str = "") -> Dict[str, Any]:
-    eff_proxy = normalize_proxy_url(proxy_url) or resolve_proxy()
-    apply_proxy(eff_proxy, clear_when_empty=True)
-    """Ask GitHub whether this install can be updated. Never raises.
-
-    Result keys: update_available, kind ("release" | "source-git" | "source-archive"),
-    local_version, local_display, remote_version, remote_display, commits_behind, notes,
-    download_url, sha256, size, commit, branch, published_at, release_url, message, error.
-    """
+def check_for_updates(
+    timeout: float = 12,
+    proxy_url: str = "",
+    on_log: Optional[Callable[[str], None]] = None,
+) -> Dict[str, Any]:
+    """Ask GitHub whether this install can be updated. Never raises."""
+    log_fn = on_log or _default_diag_log
+    norm_arg = normalize_proxy_url(proxy_url)
+    if norm_arg == DIRECT_PROXY_SENTINEL:
+        eff_proxy, eff_source = "", "direct"
+    elif norm_arg:
+        eff_proxy, eff_source = norm_arg, "explicit"
+    else:
+        eff_proxy, eff_source = resolve_proxy_with_source()
+    # Isolated update proxy state — never mutates process-wide os.environ in the main app
+    set_active_proxy(DIRECT_PROXY_SENTINEL if eff_source == "direct" else eff_proxy, source=eff_source)
     local = get_local_version_info()
     pkg_mgr = local.get("package_manager", "")
     res: Dict[str, Any] = {
@@ -410,14 +454,19 @@ def check_for_updates(timeout: float = 12, proxy_url: str = "") -> Dict[str, Any
         "message": "",
         "error": "",
         "proxy_url": eff_proxy,
+        "proxy_source": eff_source,
         "kind": "release" if not local["is_source"] else ("source-git" if local["is_git"] else "source-archive"),
     }
     base = f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}"
     try:
         if not local["is_source"]:
-            return _check_release(res, local, base, timeout)
-        return _check_source(res, local, base, timeout)
-    except Exception as e:  # network / JSON trouble: report, never crash the app
+            return _check_release(res, local, base, timeout, log_fn=log_fn)
+        return _check_source(res, local, base, timeout, log_fn=log_fn)
+    except Exception as e:  # network / JSON trouble: log exact cause, never crash the app
+        log_fn(
+            f"Update check failed (kind={res['kind']}, proxy={eff_proxy or 'direct'}, "
+            f"source={eff_source or 'none'}): {type(e).__name__}: {e}"
+        )
         res["error"] = _http_error_text(e)
         return res
 
@@ -514,9 +563,16 @@ def _check_release_html(res: Dict[str, Any], local: Dict[str, Any], timeout: flo
     return res
 
 
-def _check_release(res: Dict[str, Any], local: Dict[str, Any], base: str, timeout: float) -> Dict[str, Any]:
+def _check_release(
+    res: Dict[str, Any],
+    local: Dict[str, Any],
+    base: str,
+    timeout: float,
+    log_fn: Optional[Callable[[str], None]] = None,
+) -> Dict[str, Any]:
+    diag = log_fn or _default_diag_log
     try:
-        data = _get_json(f"{base}/releases/latest", timeout)
+        data = _get_json(f"{base}/releases/latest", timeout, on_log=diag)
         tag = str(data.get("tag_name", "")).strip()
         res.update({
             "remote_version": tag.lstrip("vV"),
@@ -530,16 +586,16 @@ def _check_release(res: Dict[str, Any], local: Dict[str, Any], base: str, timeou
             return res
         asset = find_matching_release_asset(data.get("assets", []), package_manager=local.get("package_manager", ""))
         if not asset:
-            # Announcing an update with nothing to install would just close the app (#report: no Linux build)
             res["message"] = f"Version {res['remote_version']} is out, but it has no download for this system yet."
             return res
         res.update({"update_available": True, "download_url": asset["url"], "sha256": asset["sha256"], "size": asset["size"]})
         return res
     except Exception as e:
-        # Fallback to HTML release discovery if REST API is rate limited or unreachable
+        diag(f"GitHub REST releases/latest failed ({type(e).__name__}: {e}); trying HTML release fallback.")
         try:
             return _check_release_html(res, local, timeout)
-        except Exception:
+        except Exception as html_err:
+            diag(f"GitHub HTML release fallback also failed ({type(html_err).__name__}: {html_err}).")
             raise e
 
 
@@ -547,10 +603,19 @@ def _check_source_fallback(res: Dict[str, Any], local: Dict[str, Any], timeout: 
     """Fallback for source installs when api.github.com is rate limited or unreachable."""
     app_dir = get_app_dir()
     remote_sha = ""
+    p_url = get_active_proxy()
+    force_direct = (get_active_proxy_source() == "direct")
     if shutil.which("git"):
         try:
             ls_res = subprocess.run(
-                git_command(app_dir, "ls-remote", f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}.git", f"refs/heads/{GITHUB_BRANCH}"),
+                git_command(
+                    app_dir,
+                    "ls-remote",
+                    f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}.git",
+                    f"refs/heads/{GITHUB_BRANCH}",
+                    proxy_url=p_url,
+                    force_direct=force_direct,
+                ),
                 cwd=app_dir, capture_output=True, text=True, timeout=timeout, creationflags=NO_WINDOW,
                 **subprocess_env_kwargs(),
             )
@@ -605,9 +670,16 @@ def _check_source_fallback(res: Dict[str, Any], local: Dict[str, Any], timeout: 
     return res
 
 
-def _check_source(res: Dict[str, Any], local: Dict[str, Any], base: str, timeout: float) -> Dict[str, Any]:
+def _check_source(
+    res: Dict[str, Any],
+    local: Dict[str, Any],
+    base: str,
+    timeout: float,
+    log_fn: Optional[Callable[[str], None]] = None,
+) -> Dict[str, Any]:
+    diag = log_fn or _default_diag_log
     try:
-        head = _get_json(f"{base}/commits/{GITHUB_BRANCH}", timeout)
+        head = _get_json(f"{base}/commits/{GITHUB_BRANCH}", timeout, on_log=diag)
         remote_sha = str(head.get("sha", ""))
         res["commit"] = remote_sha
         res["published_at"] = head.get("commit", {}).get("committer", {}).get("date", "") or ""
@@ -662,9 +734,11 @@ def _check_source(res: Dict[str, Any], local: Dict[str, Any], base: str, timeout
             res["notes"] = head.get("commit", {}).get("message", "") or ""
         return res
     except Exception as e:
+        diag(f"GitHub REST source check failed ({type(e).__name__}: {e}); trying git/raw fallback.")
         try:
             return _check_source_fallback(res, local, timeout)
-        except Exception:
+        except Exception as fb_err:
+            diag(f"GitHub source fallback also failed ({type(fb_err).__name__}: {fb_err}).")
             raise e
 
 
@@ -730,11 +804,16 @@ def safe_extract(archive_path: str, dest_dir: str) -> None:
 def build_update_plan(info: Dict[str, Any]) -> Dict[str, Any]:
     """Everything the updater needs, so it never has to guess."""
     app_dir = get_app_dir()
+    saved_raw = get_saved_updater_proxy_raw(app_dir)
+    if saved_raw == DIRECT_PROXY_SENTINEL or info.get("proxy_source") == "direct":
+        plan_proxy = DIRECT_PROXY_SENTINEL
+    else:
+        plan_proxy = info.get("proxy_url") or resolve_proxy(app_dir)
     return {
         "version": 2,
         "target_dir": app_dir,
         "pid": os.getpid(),
-        "proxy_url": info.get("proxy_url") or resolve_proxy(app_dir),
+        "proxy_url": plan_proxy,
         "kind": info.get("kind", "release"),
         "is_source": not is_compiled(),
         "download_url": info.get("download_url", ""),
@@ -750,6 +829,7 @@ def build_update_plan(info: Dict[str, Any]) -> Dict[str, Any]:
         "notes": (info.get("notes", "") or "")[:6000],
         "python_exe": sys.executable if not is_compiled() else "",
         "app_executable": os.path.abspath(sys.executable) if is_compiled() else "",
+        "software_render": os.environ.get("QT_QUICK_BACKEND", "").strip().lower() == "software",
         "repo_url": f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}.git",
         "created": time.time(),
     }
@@ -806,7 +886,10 @@ def launch_updater(info: Dict[str, Any]) -> str:
     with open(plan_path, "w", encoding="utf-8") as f:
         json.dump(plan, f, indent=1)
     cmd = updater_command(plan["target_dir"], plan["python_exe"]) + ["--plan", plan_path]
-    subprocess.Popen(cmd, cwd=plan["target_dir"], **detached_popen_kwargs(), **subprocess_env_kwargs())
+    if plan.get("software_render"):
+        cmd.append("--software-render")
+    # Run with cwd=plan_dir (temp folder) so updater never holds a working-directory lock on target_dir
+    subprocess.Popen(cmd, cwd=plan_dir, **detached_popen_kwargs(), **subprocess_env_kwargs())
     return plan_path
 
 
@@ -821,19 +904,26 @@ def cleanup_update_leftovers(app_dir: Optional[str] = None, max_age_hours: float
             os.rmdir(backup_root)
         except OSError:
             pass
-    tmp = tempfile.gettempdir()
+    tmp_roots = [tempfile.gettempdir()]
+    if sys.platform.startswith("linux"):
+        xdg_cache = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+        tmp_roots.append(os.path.join(xdg_cache, "pawchive-updater"))
     cutoff = time.time() - max_age_hours * 3600
-    try:
-        for name in os.listdir(tmp):
-            if name.startswith(("pawchive_plan_", "pawchive_update_", "pawchive_updater_run_")):
-                p = fs_path(os.path.join(tmp, name))
-                try:
-                    if os.path.getmtime(p) < cutoff:
-                        if os.path.isdir(p):
-                            shutil.rmtree(p, ignore_errors=True)
-                        else:
-                            os.remove(p)
-                except OSError:
-                    pass
-    except OSError:
-        pass
+    for tmp in tmp_roots:
+        if not os.path.isdir(tmp):
+            continue
+        try:
+            for name in os.listdir(tmp):
+                if name.startswith(("pawchive_plan_", "pawchive_update_", "pawchive_updater_run_")):
+                    p = fs_path(os.path.join(tmp, name))
+                    try:
+                        done_marker = os.path.join(p, ".pawchive_stage_completed") if os.path.isdir(p) else ""
+                        if (done_marker and os.path.exists(done_marker)) or os.path.getmtime(p) < cutoff:
+                            if os.path.isdir(p):
+                                shutil.rmtree(p, ignore_errors=True)
+                            else:
+                                os.remove(p)
+                    except OSError:
+                        pass
+        except OSError:
+            pass

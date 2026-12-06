@@ -1,5 +1,5 @@
 {
-    "version": "1.5.1",
+    "version": "1.5.2",
     "commit": "",
     "short_commit": "",
     "date": "2026-12-06",
@@ -264,6 +264,11 @@
             "version": "1.5.1",
             "date": "2026-12-06",
             "notes": "Added 2-option Watchlist Rebuild chooser with a 3-tab Rebuild Settings & Layout modal (offline folder layout, local file processing including WebP/sidecars/timestamps/audio tags/SHA-256 deduplication, and online filters with explicit Missing/New vs Full Re-download modes) plus Check Missing & Match Disk; fixed Watchlist header/card overflows on narrow windows; fixed missing .zip/.rar/.7z archive detection when display names omit extensions (#56); fixed post titles containing angle-bracketed text losing enclosed words (#55); fixed creator default folder collisions by preserving unique @handles; and fixed Watchlist Settings 'Default' folder resets reverting after save or reload."
+        },
+        {
+            "version": "1.5.2",
+            "date": "2026-12-06",
+            "notes": "Updater reliability overhaul: bundled SOCKS5 proxy and portable SSL certificate support in compiled builds, isolated updater proxy settings so they never affect regular downloads, added automatic direct-connection fallback when old system/VPN proxies are offline plus a 'Direct' override button, added resumable update downloads if connections drop mid-way, fixed false 'Up to date' screens when GitHub cannot be reached, improved portable USB drive updates, and fixed source-checkout updates after archive installs."
         }
     ]
 }

@@ -1,23 +1,17 @@
-### 🗂️ Two-Option Watchlist Rebuild & Small-Window Polish
-
-* **Rebuild Settings & Layout modal (offline + optional online sync)**: Clicking **Rebuild** on a Watchlist creator — or **Rebuild All** in the Watchlist header — now gives you two options. Picking **Rebuild Local Layout** opens a tabbed settings modal with a live output path preview covering folder layout (post subfolders, date folders, file-type grouping, Known/Unknown, tag folders, manga numbering, `[service]` folder tag, filename styles, and word removal), offline file processing (WebP compression, post-date timestamps, audio metadata tags, sidecars, and duplicate removal), and online filters — with a clear notice letting you choose whether to stay offline, download only missing/new files not on disk, or wipe and re-download the whole creator.
-* **Check Missing & Match Disk**: The second Rebuild option runs the online disk-to-posts scan to update Archive and Browser on-disk indicators and surface any missing or incomplete posts ready to download.
-* **Fixed Watchlist overflow on smaller windows**: The Watchlist header, action buttons, and creator cards now wrap and adapt cleanly at narrow window sizes so buttons and badges are never cut off.
+> [!CAUTION]
+> <span style="color: #EF4444;">**Updater Notice:** The built-in updater was modified in this release and might not update automatically from older versions. If your in-app update fails or cannot connect, please download **v1.5.2** manually once from the release files below — future updates will work normally afterward.</span>
 
 ---
 
-### 📦 Archive & Post Title Fixes
+### 🔄 Updater Overhaul & Fixes
 
-* **Missing `.zip` / `.rar` attachments now detected and saved properly**: Fixed an issue where posts containing archive attachments whose display name omitted the file extension (for example, `SamplePack` instead of `SamplePack.zip`) were missed by **Archives Only** and exact extension filters, ignored by **Skip Archives**, or saved without their file extension.
-* **Post titles with angle brackets `< >` no longer get cut off**: Fixed an issue where text inside angle brackets (such as `<Shark Protocol> 1-3p`) was mistakenly stripped out as HTML. Titles now display in full across the app and save cleanly using square brackets (`[Shark Protocol] 1-3p`) in folder and file names.
-
----
-
-### 📁 Creator Folder Naming & Watchlist Fixes
-
-* **No more folder collisions for creators with the same display name**: Creators who share a common display name now automatically include their unique `@handle` in their default download folder (for example, `Max (@max_creator_name) [onlyfans]`), so different creators no longer save into the same folder.
-* **Watchlist "Default" folder button now sticks after saving**: Clicking **Default** and **Save Settings** in a creator's Watchlist settings now permanently switches to the default folder instead of reverting back to the old folder after saving, checking for updates, or restarting the app.
-* **Smooth migration for existing downloads**: If files already exist in an older folder when resetting a creator to **Default**, the app now asks whether to move them to the new default folder or keep them where they are while sending new downloads to the default folder.
+* **SOCKS5 proxies & VPN connections now work in packaged builds**: Packaged Windows and Linux builds now include full SOCKS5 proxy support and built-in security certificates so update checks and downloads connect reliably behind VPNs and local proxies.
+* **Automatic recovery from leftover VPN or system proxies**: If Windows or Git still points to an old proxy that is turned off, the updater now automatically falls back to a direct connection instead of failing, and adds a one-click **Direct** button to bypass system proxies anytime.
+* **Updater proxy stays separate from your downloads**: Setting a proxy inside the update window now applies only to app updates and no longer affects your normal creator or video downloads.
+* **Interrupted update downloads now resume where they left off**: If your connection drops partway through downloading a new version, retrying continues from the already-downloaded progress instead of starting over from zero.
+* **Clear error state when GitHub cannot be reached**: Fixed a bug where both the in-app update dialog and the standalone updater could mistakenly show a green "Up to date" message when the update check failed.
+* **Future-proof two-stage self-updating installer**: Updates now unpack into a temporary folder and hand installation over to the incoming version's own updater, preventing file-in-use issues, keeping future updates compatible even across major layout changes.
+* **Smoother source-code updates**: Fixed source installs getting blocked on future updates after using the archive download fallback.
 
 ---
 

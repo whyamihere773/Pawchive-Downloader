@@ -330,7 +330,8 @@ class SettingsPropsExtendedMixin(AppBridgeSignalsMixin):
             self._proxy_url = val
             self.api_client.set_proxy(val)
             from services import update_service as us
-            us.apply_proxy(val)
+            if not us.get_saved_updater_proxy_raw():
+                us.set_active_proxy(val, source="app_setting" if val else "")
             self.proxyUrlChanged.emit()
             self.scheduleSaveSettings()
 

@@ -124,29 +124,38 @@ Rectangle {
                 Rectangle {
                     width: 44; height: 44; radius: 22
                     color: "#1E293B"
-                    border.color: root.hasUpdate ? "#38BDF8" : "#34D399"
+                    border.color: root.hasCheckError ? "#F59E0B" : (root.hasUpdate ? "#38BDF8" : "#34D399")
                     border.width: 1.5
                     Behavior on border.color { ColorAnimation { duration: 200 } }
                     Text {
                         anchors.centerIn: parent
-                        text: root.hasUpdate ? "↑" : "✓"
+                        text: root.hasCheckError ? "!" : (root.hasUpdate ? "↑" : "✓")
                         font.pixelSize: 19; font.bold: true
-                        color: root.hasUpdate ? "#38BDF8" : "#34D399"
+                        color: root.hasCheckError ? "#F59E0B" : (root.hasUpdate ? "#38BDF8" : "#34D399")
                     }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 2
                     Text {
-                        text: root.checking ? "Checking for updates…" : (root.hasUpdate ? "An update is ready" : "Pawchive is up to date")
+                        Layout.fillWidth: true
+                        text: root.checking
+                            ? "Checking for updates…"
+                            : (root.hasCheckError
+                                ? "Couldn't check for updates"
+                                : (root.hasUpdate ? "An update is ready" : "Pawchive is up to date"))
+                        elide: Text.ElideRight
                         font.family: root.ff; font.pixelSize: 18; font.weight: Font.Bold; color: "#F8FAFC"
                     }
                     Text {
                         Layout.fillWidth: true
                         text: root.updater ? root.updater.statusMessage : ""
                         visible: text.length > 0 && !root.checking
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 3
                         elide: Text.ElideRight
-                        font.family: root.ff; font.pixelSize: 12; color: "#94A3B8"
+                        font.family: root.ff; font.pixelSize: 12
+                        color: root.hasCheckError ? "#FCD34D" : "#94A3B8"
                     }
                 }
                 Rectangle {
@@ -229,7 +238,9 @@ Rectangle {
                             spacing: 4
                             Text { text: "🌐"; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter }
                             Text {
-                                text: root.activeProxy.length > 0 ? "Proxy On" : "Proxy"
+                                text: root.activeProxy === "direct"
+                                    ? "Direct"
+                                    : (root.activeProxy.length > 0 ? "Proxy On" : "Proxy")
                                 font.family: root.ff; font.pixelSize: 10; font.weight: Font.DemiBold
                                 color: root.activeProxy.length > 0 ? "#6EE7B7" : "#94A3B8"
                                 anchors.verticalCenter: parent.verticalCenter
@@ -280,7 +291,7 @@ Rectangle {
 
                     Text {
                         Layout.fillWidth: true
-                        text: "Updater Proxy (port like 7890, or http://127.0.0.1:7890 / socks5://127.0.0.1:10808):"
+                        text: "Updater Proxy (port like 7890, http://127.0.0.1:7890, socks5://127.0.0.1:10808, or 'direct' to bypass system proxy):"
                         font.family: root.ff; font.pixelSize: 11; color: "#94A3B8"
                         wrapMode: Text.WordWrap
                     }
@@ -342,6 +353,15 @@ Rectangle {
                         }
 
                         Btn {
+                            visible: root.activeProxy !== "direct"
+                            label: "Direct"
+                            onClicked: {
+                                updProxyInput.text = "direct"
+                                if (root.updater) root.updater.setUpdaterProxy("direct", true)
+                            }
+                        }
+
+                        Btn {
                             visible: updProxyInput.text.length > 0 || root.activeProxy.length > 0
                             label: "Clear"
                             onClicked: {
@@ -399,7 +419,7 @@ Rectangle {
                     Text {
                         id: notes
                         width: parent.width
-                        text: root.updater ? root.updater.releaseNotes : ""
+                        text: root.updater ? String(root.updater.releaseNotes || "").replace(/^>\s*\[!CAUTION\]\s*\r?\n?/gm, "") : ""
                         textFormat: Text.MarkdownText
                         wrapMode: Text.WordWrap
                         font.family: root.ff; font.pixelSize: 12; color: "#CBD5E1"

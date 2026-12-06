@@ -385,7 +385,7 @@ Window {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: "HTTPS / HTTP / SOCKS5 Proxy (enter a port like 7890 or full URL):"
+                                text: "Proxy (port like 7890, http://..., socks5://..., or 'direct' to bypass system proxy):"
                                 font.family: win.ff; font.pixelSize: 11; color: "#94A3B8"
                                 wrapMode: Text.WordWrap
                             }
@@ -418,22 +418,29 @@ Window {
                                         selectByMouse: true
                                         clip: true
                                         text: upd.proxyUrl || ""
-                                        property bool _hadFocus: false
-                                        onActiveFocusChanged: {
-                                            if (activeFocus) {
-                                                Qt.callLater(function() { proxyInput.selectAll() })
-                                            }
-                                        }
+                                        property bool _hadFocusBeforePress: false
                                         Keys.onReturnPressed: upd.applyProxyAndRetry(text)
                                         Keys.onEnterPressed: upd.applyProxyAndRetry(text)
 
                                         MouseArea {
                                             anchors.fill: parent
-                                            acceptedButtons: Qt.RightButton
+                                            acceptedButtons: Qt.LeftButton | Qt.RightButton
                                             cursorShape: Qt.IBeamCursor
-                                            onClicked: (mouse) => {
-                                                proxyInput.forceActiveFocus()
-                                                proxyCtxMenu.popup()
+                                            onPressed: (mouse) => {
+                                                proxyInput._hadFocusBeforePress = proxyInput.activeFocus
+                                                if (mouse.button === Qt.RightButton) {
+                                                    if (!proxyInput.activeFocus) proxyInput.forceActiveFocus()
+                                                    proxyCtxMenu.popup()
+                                                    mouse.accepted = true
+                                                    return
+                                                }
+                                                if (!proxyInput._hadFocusBeforePress) {
+                                                    proxyInput.forceActiveFocus()
+                                                    proxyInput.selectAll()
+                                                    mouse.accepted = true
+                                                    return
+                                                }
+                                                mouse.accepted = false
                                             }
                                         }
 
@@ -580,7 +587,7 @@ Window {
                     Text {
                         id: notesText
                         width: notesFlick.width - 8
-                        text: upd.notes
+                        text: String(upd.notes || "").replace(/^>\s*\[!CAUTION\]\s*\r?\n?/gm, "")
                         textFormat: Text.MarkdownText
                         wrapMode: Text.WordWrap
                         font.family: win.ff; font.pixelSize: 12; color: "#CBD5E1"

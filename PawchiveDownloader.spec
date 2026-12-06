@@ -58,6 +58,9 @@ hidden_imports = [
     'gdown',
     'requests',
     'urllib3',
+    'certifi',
+    'socks',
+    'sockshandler',
     'curl_cffi',         # Browser TLS impersonation for direct platforms (Patreon/Fanbox/SubscribeStar)
     'brotli',            # Pawchive replies in Brotli; without it every Pawchive request failed
     'PIL',
@@ -227,8 +230,9 @@ a_updater = Analysis(
     pathex=[project_root],
     binaries=[],
     datas=[],
-    hiddenimports=['services.update_installer', 'services.update_service', 'services.update_proxy',
-                   'requests', 'urllib3', 'PySide6.QtGui', 'PySide6.QtQml', 'PySide6.QtQuick', 'PySide6.QtQuickControls2'],
+    hiddenimports=['services.update_installer', 'services.update_service', 'services.update_proxy', 'services.update_bootstrap',
+                   'requests', 'urllib3', 'certifi', 'socks', 'sockshandler',
+                   'PySide6.QtGui', 'PySide6.QtQml', 'PySide6.QtQuick', 'PySide6.QtQuickControls2'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

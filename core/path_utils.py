@@ -16,8 +16,9 @@ def get_base_dir() -> str:
     if getattr(sys, "frozen", False):
         if hasattr(sys, "_MEIPASS") and os.path.exists(os.path.join(sys._MEIPASS, "qml")):
             return sys._MEIPASS
-        cand = os.path.join(os.path.dirname(sys.executable), "_internal")
-        return cand if os.path.exists(cand) else os.path.dirname(sys.executable)
+        exe_dir = os.path.dirname(os.path.realpath(sys.executable))
+        cand = os.path.join(exe_dir, "_internal")
+        return cand if os.path.exists(cand) else exe_dir
     # Check if installed system-wide on Linux (e.g. via PKGBUILD / pacman)
     if sys.platform != "win32" and os.path.exists("/usr/share/pawchive/qml"):
         return "/usr/share/pawchive"
@@ -177,7 +178,7 @@ def get_data_dir() -> str:
 def get_app_root() -> str:
     """The folder the user sees: next to the .exe / binary, or the folder holding main.py."""
     if getattr(sys, "frozen", False):
-        return os.path.dirname(os.path.abspath(sys.executable))
+        return os.path.dirname(os.path.realpath(sys.executable))
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
