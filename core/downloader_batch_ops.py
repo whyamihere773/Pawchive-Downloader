@@ -225,6 +225,15 @@ class DownloaderBatchOpsMixin:
             if owner_bid in batch_ids and key not in live_keys:
                 self._post_info_owners.pop(key, None)
                 self._post_info_pending.pop(key, None)
+        live_link_keys = {
+            (getattr(t, "post_links_path", ""), getattr(t, "post_id", ""))
+            for t in keep_tasks
+            if getattr(t, "post_links_path", "")
+        }
+        for key, owner_bid in list(getattr(self, "_post_links_owners", {}).items()):
+            if owner_bid in batch_ids and key not in live_link_keys:
+                self._post_links_owners.pop(key, None)
+                self._post_links_pending.pop(key, None)
 
     def set_batch_options(self, batch_id: str, options: FilterOptions) -> None:
         if batch_id and options:

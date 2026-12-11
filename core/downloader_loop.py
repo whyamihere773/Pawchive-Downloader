@@ -590,6 +590,17 @@ class DownloaderLoopMixin:
                     self._post_info_pending.pop(_key, None)
             elif _key not in live_paths:
                 self._post_info_pending.pop(_key, None)
+        pending_links = getattr(self, "_post_links_pending", None)
+        if pending_links:
+            live_links = {(t.post_links_path, getattr(t, "post_id", "")) for t in self.tasks
+                          if getattr(t, "post_links_path", "") and t.status not in ("completed", "skipped")}
+            live_link_paths = {p for p, _ in live_links}
+            for _lkey in list(pending_links):
+                if isinstance(_lkey, tuple):
+                    if _lkey not in live_links:
+                        pending_links.pop(_lkey, None)
+                elif _lkey not in live_link_paths:
+                    pending_links.pop(_lkey, None)
 
         if self._cancel_event.is_set():
             rec = getattr(self.session_manager, "recovery_manager", None)

@@ -61,7 +61,9 @@ Item {
     property bool optScanContentImages: true
     property bool optDownloadRevisions: false
     property bool optSavePostMetadata: true
+    property bool optSavePostLinks: false
     property bool optSkipPostCovers: false
+    property string optPawchiveTempFilesMode: "all"
     property string optDateAfter: ""
     property string optDateBefore: ""
     property string optMinFileSize: ""
@@ -110,7 +112,9 @@ Item {
         root.optScanContentImages = o.scan_content_images !== undefined ? Boolean(o.scan_content_images) : true
         root.optDownloadRevisions = Boolean(o.download_revisions)
         root.optSavePostMetadata = o.save_post_metadata !== undefined ? Boolean(o.save_post_metadata) : true
+        root.optSavePostLinks = Boolean(o.save_post_links)
         root.optSkipPostCovers = Boolean(o.skip_post_covers)
+        root.optPawchiveTempFilesMode = String(o.pawchive_temp_files_mode || "all")
         root.optDateAfter = String(o.date_after || "")
         root.optDateBefore = String(o.date_before || "")
         root.optMinFileSize = String(o.min_file_size || "")
@@ -295,7 +299,9 @@ Item {
             scan_content_images: root.optScanContentImages,
             download_revisions: root.optDownloadRevisions,
             save_post_metadata: root.optSavePostMetadata,
+            save_post_links: root.optSavePostLinks,
             skip_post_covers: root.optSkipPostCovers,
+            pawchive_temp_files_mode: root.optPawchiveTempFilesMode,
             date_after: root.optDateAfter,
             date_before: root.optDateBefore,
             min_file_size: root.optMinFileSize,

@@ -662,6 +662,18 @@ class SettingsPropsExtendedMixin(AppBridgeSignalsMixin):
             self.savePostMetadataChanged.emit()
             self.scheduleSaveSettings()
 
+    @Property(bool, notify=AppBridgeSignalsMixin.savePostLinksChanged)
+    def savePostLinks(self) -> bool:
+        return bool(getattr(self, "_save_post_links", False))
+
+    @savePostLinks.setter
+    def savePostLinks(self, val: bool):
+        val_b = bool(val)
+        if bool(getattr(self, "_save_post_links", False)) != val_b:
+            self._save_post_links = val_b
+            self.savePostLinksChanged.emit()
+            self.scheduleSaveSettings()
+
     @Property(bool, notify=AppBridgeSignalsMixin.writeSidecarsChanged)
     def writeSidecars(self) -> bool:
         return self._write_sidecars

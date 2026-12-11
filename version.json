@@ -1,8 +1,8 @@
 {
-    "version": "1.5.2",
+    "version": "1.5.3",
     "commit": "",
     "short_commit": "",
-    "date": "2026-12-06",
+    "date": "2026-12-11",
     "channel": "release",
     "history": [
         {
@@ -269,6 +269,11 @@
             "version": "1.5.2",
             "date": "2026-12-06",
             "notes": "Updater reliability overhaul: bundled SOCKS5 proxy and portable SSL certificate support in compiled builds, isolated updater proxy settings so they never affect regular downloads, added automatic direct-connection fallback when old system/VPN proxies are offline plus a 'Direct' override button, added resumable update downloads if connections drop mid-way, fixed false 'Up to date' screens when GitHub cannot be reached, improved portable USB drive updates, and fixed source-checkout updates after archive installs."
+        },
+        {
+            "version": "1.5.3",
+            "date": "2026-12-11",
+            "notes": "Added Pawchive Expiring/Temporary Files filter & priority modes (All Files, Expiring First earliest-expiry priority queue, Expiring Only, and Permanent Only) across Filters, Settings, and Watchlist; added opt-in Save post_links.txt during normal downloads to write extracted external links beside each post's files or as a single deduplicated Post Title + ID list in single-folder layouts."
         }
     ]
 }

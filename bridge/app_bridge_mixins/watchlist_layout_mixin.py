@@ -43,6 +43,7 @@ _BOOL_OPTION_KEYS = (
     "scan_content_images",
     "download_revisions",
     "save_post_metadata",
+    "save_post_links",
     "skip_post_covers",
 )
 
@@ -63,6 +64,7 @@ _STR_OPTION_KEYS = (
     "date_before",
     "min_file_size",
     "max_file_size",
+    "pawchive_temp_files_mode",
 )
 
 
@@ -169,6 +171,8 @@ class WatchlistLayoutMixin:
             out["file_type"] = "all"
         if not out.get("character_scope"):
             out["character_scope"] = "title"
+        if not out.get("pawchive_temp_files_mode"):
+            out["pawchive_temp_files_mode"] = "all"
         return out
 
     def _persist_layout_overrides(
@@ -212,11 +216,13 @@ class WatchlistLayoutMixin:
                 "scan_content_images": ("_scan_content_images", "scanContentImagesChanged", bool),
                 "download_revisions": ("_download_revisions", "downloadRevisionsChanged", bool),
                 "save_post_metadata": ("_save_post_metadata", "savePostMetadataChanged", bool),
+                "save_post_links": ("_save_post_links", "savePostLinksChanged", bool),
                 "skip_post_covers": ("_skip_post_covers", "skipPostCoversChanged", bool),
                 "date_after": ("_date_after", "dateAfterChanged", str),
                 "date_before": ("_date_before", "dateBeforeChanged", str),
                 "min_file_size": ("_min_file_size", "minFileSizeChanged", str),
                 "max_file_size": ("_max_file_size", "maxFileSizeChanged", str),
+                "pawchive_temp_files_mode": ("_pawchive_temp_files_mode", "pawchiveTempFilesModeChanged", str),
             }
             emitted = set()
             for key, (attr, sig_name, caster) in attr_map.items():
@@ -227,6 +233,12 @@ class WatchlistLayoutMixin:
             if "filename_style" in overrides and str(overrides["filename_style"] or "") not in ("", "keep_current"):
                 self._filename_style = str(overrides["filename_style"])
                 emitted.add("filenameStyleChanged")
+            if "pawchive_temp_files_mode" in overrides:
+                from core.filter_engine import normalize_pawchive_temp_files_mode
+                norm_mode = normalize_pawchive_temp_files_mode(overrides["pawchive_temp_files_mode"])
+                self._pawchive_temp_files_mode = norm_mode
+                self._download_pawchive_temporary_files = norm_mode != "permanent_only"
+                emitted.add("downloadPawchiveTemporaryFilesChanged")
             if hasattr(self, "saveSettings"):
                 try:
                     self.saveSettings()

@@ -727,9 +727,33 @@ class SettingsPropsCoreMixin(AppBridgeSignalsMixin):
 
     @downloadPawchiveTemporaryFiles.setter
     def downloadPawchiveTemporaryFiles(self, val: bool):
-        if self._download_pawchive_temporary_files != val:
-            self._download_pawchive_temporary_files = val
+        val_b = bool(val)
+        new_mode = "all" if val_b else "permanent_only"
+        mode_changed = getattr(self, "_pawchive_temp_files_mode", "all") != new_mode
+        if self._download_pawchive_temporary_files != val_b or mode_changed:
+            self._download_pawchive_temporary_files = val_b
+            self._pawchive_temp_files_mode = new_mode
             self.downloadPawchiveTemporaryFilesChanged.emit()
+            if mode_changed:
+                self.pawchiveTempFilesModeChanged.emit()
+            self.scheduleSaveSettings()
+
+    @Property(str, notify=AppBridgeSignalsMixin.pawchiveTempFilesModeChanged)
+    def pawchiveTempFilesMode(self) -> str:
+        return str(getattr(self, "_pawchive_temp_files_mode", "all") or "all")
+
+    @pawchiveTempFilesMode.setter
+    def pawchiveTempFilesMode(self, val: str):
+        from core.filter_engine import normalize_pawchive_temp_files_mode
+        norm = normalize_pawchive_temp_files_mode(val)
+        new_bool = norm != "permanent_only"
+        bool_changed = getattr(self, "_download_pawchive_temporary_files", True) != new_bool
+        if getattr(self, "_pawchive_temp_files_mode", "all") != norm or bool_changed:
+            self._pawchive_temp_files_mode = norm
+            self._download_pawchive_temporary_files = new_bool
+            self.pawchiveTempFilesModeChanged.emit()
+            if bool_changed:
+                self.downloadPawchiveTemporaryFilesChanged.emit()
             self.scheduleSaveSettings()
 
     @Property(bool, notify=AppBridgeSignalsMixin.compressWebpChanged)

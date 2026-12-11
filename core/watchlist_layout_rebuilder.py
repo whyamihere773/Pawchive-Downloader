@@ -52,7 +52,7 @@ _IGNORED_EXTS = {
     ".part", ".tmp", ".crdownload", ".aria2", ".download",
     ".bak", ".swp", ".swo", ".temp", ".ds_store", ".url", ".lnk",
 }
-_SYSTEM_NAMES = {"thumbs.db", "desktop.ini", ".ds_store"}
+_SYSTEM_NAMES = {"thumbs.db", "desktop.ini", ".ds_store", "post_links.txt"}
 _INFO_NAMES = {"post_info.txt", "info.txt"}
 _DATE_DIR_RE = re.compile(r"^(?:\d{4}(?:-\d{2})?|\d{2}\s*-\s*[A-Za-z]+|Unknown Date)$", re.IGNORECASE)
 

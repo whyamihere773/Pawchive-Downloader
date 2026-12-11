@@ -13,6 +13,7 @@ import io
 import datetime
 import html
 from typing import List, Dict, Any, Optional, Tuple
+from core.post_links_writer import PAWCHIVE_TEMP_FILES_MODES, normalize_pawchive_temp_files_mode
 
 
 _NUMERIC_STR_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
@@ -419,6 +420,7 @@ class FilterOptions:
         page_end: int = 999999,
         download_delay: float = 2.0,
         save_post_metadata: bool = True,
+        save_post_links: bool = False,
         download_embeds: bool = True,
         file_index_prefix: bool = False,
         tag_folder_mode: bool = False,
@@ -426,6 +428,7 @@ class FilterOptions:
         date_after: str = "",
         date_before: str = "",
         download_pawchive_temporary_files: bool = True,
+        pawchive_temp_files_mode: str = "",
         min_file_size: str = "",
         max_file_size: str = "",
         write_audio_metadata: bool = False,
@@ -478,12 +481,17 @@ class FilterOptions:
         self.page_end = max(1, safe_int(page_end, 999999))
         self.download_delay = max(0.0, safe_float(download_delay, 2.0))
         self.save_post_metadata = save_post_metadata
+        self.save_post_links = bool(save_post_links)
         self.download_embeds = download_embeds
         self.file_index_prefix = file_index_prefix
         self.skip_post_covers = skip_post_covers
         self.date_after = date_after
         self.date_before = date_before
-        self.download_pawchive_temporary_files = download_pawchive_temporary_files
+        self.pawchive_temp_files_mode = normalize_pawchive_temp_files_mode(
+            pawchive_temp_files_mode,
+            legacy_bool=bool(download_pawchive_temporary_files),
+        )
+        self.download_pawchive_temporary_files = self.pawchive_temp_files_mode != "permanent_only"
         self.min_file_size = normalize_size_str(min_file_size) if min_file_size else ""
         self.max_file_size = normalize_size_str(max_file_size) if max_file_size else ""
         self.write_audio_metadata = bool(write_audio_metadata)
@@ -540,12 +548,14 @@ class FilterOptions:
             "page_end": self.page_end,
             "download_delay": self.download_delay,
             "save_post_metadata": self.save_post_metadata,
+            "save_post_links": self.save_post_links,
             "download_embeds": self.download_embeds,
             "file_index_prefix": self.file_index_prefix,
             "skip_post_covers": self.skip_post_covers,
             "date_after": self.date_after,
             "date_before": self.date_before,
             "download_pawchive_temporary_files": self.download_pawchive_temporary_files,
+            "pawchive_temp_files_mode": self.pawchive_temp_files_mode,
             "min_file_size": self.min_file_size,
             "max_file_size": self.max_file_size,
             "write_audio_metadata": self.write_audio_metadata,
@@ -604,12 +614,14 @@ class FilterOptions:
             page_end=max(1, safe_int(d.get("page_end", 999999), 999999)),
             download_delay=max(0.0, safe_float(d.get("download_delay", 2.0), 2.0)),
             save_post_metadata=bool(d.get("save_post_metadata", True)),
+            save_post_links=bool(d.get("save_post_links", False)),
             download_embeds=bool(d.get("download_embeds", True)),
             file_index_prefix=bool(d.get("file_index_prefix", False)),
             skip_post_covers=bool(d.get("skip_post_covers", False)),
             date_after=d.get("date_after", ""),
             date_before=d.get("date_before", ""),
             download_pawchive_temporary_files=bool(d.get("download_pawchive_temporary_files", True)),
+            pawchive_temp_files_mode=d.get("pawchive_temp_files_mode", ""),
             min_file_size=d.get("min_file_size", ""),
             max_file_size=d.get("max_file_size", ""),
             write_audio_metadata=bool(d.get("write_audio_metadata", False)),
@@ -739,10 +751,12 @@ def classify_settings_change(
         ("filename_style", "Filename style"),
         ("filename_template", "Filename template"),
         ("save_post_metadata", "Save post metadata"),
+        ("save_post_links", "Save extracted post links"),
         ("download_embeds", "Embedded media"),
         ("file_index_prefix", "File index prefix"),
         ("skip_post_covers", "Skip post covers"),
         ("download_pawchive_temporary_files", "Pawchive temporary files"),
+        ("pawchive_temp_files_mode", "Pawchive expiring files mode"),
         ("group_file_type", "Group by file type"),
         ("date_folder_mode", "Sort by date folder"),
         ("file_order", "File order"),

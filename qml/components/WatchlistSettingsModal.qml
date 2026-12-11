@@ -44,6 +44,8 @@ Item {
     property bool optSubfolderPerPost: true
     property bool optDatePrefix: true
     property bool optSavePostMetadata: false
+    property bool optSavePostLinks: false
+    property string optPawchiveTempFilesMode: "all"
     property bool optMangaMode: false
     property bool optTagFolderMode: false
     property bool optSeparateByKnown: false
@@ -88,6 +90,8 @@ Item {
         root.optSubfolderPerPost = o.subfolder_per_post === undefined ? true : Boolean(o.subfolder_per_post)
         root.optDatePrefix = o.date_prefix === undefined ? true : Boolean(o.date_prefix)
         root.optSavePostMetadata = Boolean(o.save_post_metadata)
+        root.optSavePostLinks = Boolean(o.save_post_links)
+        root.optPawchiveTempFilesMode = String(o.pawchive_temp_files_mode || (o.download_pawchive_temporary_files === false ? "permanent_only" : "all"))
         root.optMangaMode = Boolean(o.manga_mode)
         root.optTagFolderMode = Boolean(o.tag_folder_mode)
         root.optSeparateByKnown = Boolean(o.separate_by_known)
@@ -128,6 +132,9 @@ Item {
         opts.subfolder_per_post = root.optSubfolderPerPost
         opts.date_prefix = root.optDatePrefix
         opts.save_post_metadata = root.optSavePostMetadata
+        opts.save_post_links = root.optSavePostLinks
+        opts.pawchive_temp_files_mode = root.optPawchiveTempFilesMode
+        opts.download_pawchive_temporary_files = root.optPawchiveTempFilesMode !== "permanent_only"
         opts.manga_mode = root.optMangaMode
         opts.tag_folder_mode = root.optTagFolderMode
         opts.separate_by_known = root.optSeparateByKnown
@@ -575,6 +582,23 @@ Item {
                                     }
                                 }
 
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Text { text: "Pawchive Expiring / Temporary Files"; font.pixelSize: 11; color: "#CBD5E1" }
+                                    StyledComboBox {
+                                        Layout.fillWidth: true
+                                        value: root.optPawchiveTempFilesMode
+                                        model: [
+                                            { text: "All Files (Expiring + Permanent)", value: "all" },
+                                            { text: "Expiring First (Priority Queue)", value: "temp_first" },
+                                            { text: "Expiring Only (Filter)", value: "temp_only" },
+                                            { text: "Permanent Only (Skip Expiring)", value: "permanent_only" }
+                                        ]
+                                        onValuePicked: function(val) { root.optPawchiveTempFilesMode = String(val) }
+                                    }
+                                }
+
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 10
@@ -663,6 +687,12 @@ Item {
                                         text: "Save post_info.txt Metadata"
                                         checked: root.optSavePostMetadata
                                         onToggled: root.optSavePostMetadata = checked
+                                    }
+                                    StyledCheckBox {
+                                        Layout.fillWidth: true
+                                        text: "Save post_links.txt (Extracted Links)"
+                                        checked: root.optSavePostLinks
+                                        onToggled: root.optSavePostLinks = checked
                                     }
                                     StyledCheckBox {
                                         Layout.fillWidth: true

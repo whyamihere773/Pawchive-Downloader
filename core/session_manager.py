@@ -253,6 +253,8 @@ class SessionManager:
             "pawchive_manual_cooldown": 40,
             "legacy_threading_enabled": False,
             "set_file_mtime_to_post_date": False,
+            "pawchive_temp_files_mode": "all",
+            "save_post_links": False,
             "updater_proxy_url": "",
         }
 

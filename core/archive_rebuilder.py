@@ -25,7 +25,7 @@ IGNORED_EXTENSIONS = {
     ".bak", ".swp", ".swo", ".temp", ".ds_store"
 }
 IGNORED_FILENAMES = {
-    "thumbs.db", "desktop.ini", ".ds_store", "post_info.txt", "info.txt"
+    "thumbs.db", "desktop.ini", ".ds_store", "post_info.txt", "info.txt", "post_links.txt"
 }
 IGNORED_DIRNAMES = {
     ".git", ".svn", ".hg", "__pycache__", ".idea", ".vscode", "$recycle.bin", "system volume information"

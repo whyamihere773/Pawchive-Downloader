@@ -73,6 +73,7 @@ hidden_imports = [
     'core.logger',
     'core.parser',
     'core.filter_engine',
+    'core.post_links_writer',
     'core.api_client',
     'core.downloader',
     'core.session_manager',

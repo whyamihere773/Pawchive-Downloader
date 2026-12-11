@@ -1,17 +1,16 @@
-> [!CAUTION]
-> <span style="color: #EF4444;">**Updater Notice:** The built-in updater was modified in this release and might not update automatically from older versions. If your in-app update fails or cannot connect, please download **v1.5.2** manually once from the release files below — future updates will work normally afterward.</span>
+### ⏳ Pawchive Expiring Files Filter & Priority
+
+* **Grab expiring files first**: Choose **Expiring First** to automatically push Pawchive's temporary 30-day files to the front of your download queue (soonest to expire first) before downloading permanent files.
+* **Filter to expiring or permanent files only**: Switch to **Expiring Only** to archive time-limited files first without waiting on permanent ones, or pick **Permanent Only** to skip temporary files altogether.
+* **Accessible right where you need it**: Available in **Downloader → Filters & Dates**, **Settings → Storage & File Processing**, and per-creator Watchlist settings.
 
 ---
 
-### 🔄 Updater Overhaul & Fixes
+### 🔗 Save Extracted Post Links Alongside Files
 
-* **SOCKS5 proxies & VPN connections now work in packaged builds**: Packaged Windows and Linux builds now include full SOCKS5 proxy support and built-in security certificates so update checks and downloads connect reliably behind VPNs and local proxies.
-* **Automatic recovery from leftover VPN or system proxies**: If Windows or Git still points to an old proxy that is turned off, the updater now automatically falls back to a direct connection instead of failing, and adds a one-click **Direct** button to bypass system proxies anytime.
-* **Updater proxy stays separate from your downloads**: Setting a proxy inside the update window now applies only to app updates and no longer affects your normal creator or video downloads.
-* **Interrupted update downloads now resume where they left off**: If your connection drops partway through downloading a new version, retrying continues from the already-downloaded progress instead of starting over from zero.
-* **Clear error state when GitHub cannot be reached**: Fixed a bug where both the in-app update dialog and the standalone updater could mistakenly show a green "Up to date" message when the update check failed.
-* **Future-proof two-stage self-updating installer**: Updates now unpack into a temporary folder and hand installation over to the incoming version's own updater, preventing file-in-use issues, keeping future updates compatible even across major layout changes.
-* **Smoother source-code updates**: Fixed source installs getting blocked on future updates after using the archive download fallback.
+* **Save links during normal downloads** *(opt-in)*: Enable **Save post_links.txt** in **Downloader → Structure & Metadata** (or Settings / Watchlist) to automatically save any external cloud or mirror links found in a post right next to its downloaded files.
+* **Works cleanly with single-folder layouts**: When downloading all posts into one creator folder, links are combined into a single deduplicated list showing each post's title, ID, passwords (if any), and links.
+* **No clutter**: Posts without external links are skipped so empty files are never created, and existing archive/watchlist rebuild tools automatically leave your saved link files untouched.
 
 ---
 

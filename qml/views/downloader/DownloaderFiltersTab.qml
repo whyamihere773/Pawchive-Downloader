@@ -673,4 +673,91 @@ ColumnLayout {
             }
         }
     }
+
+    // Card 1.5: Pawchive Expiring / Temporary Files Filter & Priority
+    CardSection {
+        Layout.fillWidth: true
+        title: subTab1Content.view.tr("card_pawchive_temp_mode", "Pawchive Expiring / Temporary Files")
+        iconText: "⏳"
+        entranceOffsetY: subTab1Content.view.tabEntranceOffsetY * 1.9
+        entranceOpacity: subTab1Content.view.tabEntranceOpacity
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 8
+
+            Text {
+                text: subTab1Content.view.tr(
+                    "hint_pawchive_temp_mode",
+                    "Control how Pawchive's temporary 30-day files (t1.pawchive.pw) are filtered or prioritized against permanent files."
+                )
+                font.family: "Segoe UI, sans-serif"
+                font.pixelSize: 10
+                color: "#64748B"
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+
+            StyledComboBox {
+                id: pawchiveTempModeCombo
+                objectName: "filtersPawchiveTempModeCombo"
+                Layout.fillWidth: true
+                implicitHeight: 34
+                model: [
+                    { text: subTab1Content.view.tr("pawchive_temp_all", "All Files (Normal — Expiring + Permanent)"), value: "all" },
+                    { text: subTab1Content.view.tr("pawchive_temp_first", "Expiring First (Priority — Grab Expiring Files Before Permanent)"), value: "temp_first" },
+                    { text: subTab1Content.view.tr("pawchive_temp_only", "Expiring Only (Filter — Download Temporary Files Only)"), value: "temp_only" },
+                    { text: subTab1Content.view.tr("pawchive_temp_perm_only", "Permanent Only (Skip Expiring Temporary Files)"), value: "permanent_only" }
+                ]
+                value: subTab1Content.view.bridge ? subTab1Content.view.bridge.pawchiveTempFilesMode : "all"
+                onValuePicked: function(val) {
+                    if (subTab1Content.view.bridge) {
+                        subTab1Content.view.bridge.pawchiveTempFilesMode = String(val)
+                    }
+                }
+            }
+
+            Rectangle {
+                property string modeVal: subTab1Content.view.bridge ? (subTab1Content.view.bridge.pawchiveTempFilesMode || "all") : "all"
+                visible: modeVal !== "all"
+                Layout.fillWidth: true
+                implicitHeight: tempModeBadgeRow.implicitHeight + 10
+                radius: 5
+                color: modeVal === "temp_only" ? "#1E162B" : (modeVal === "temp_first" ? "#0D1E2E" : "#1C1917")
+                border.color: modeVal === "temp_only" ? "#A855F7" : (modeVal === "temp_first" ? "#0EA5E9" : "#78716C")
+                border.width: 1
+                scale: visible ? 1.0 : 0.85
+                Behavior on scale { SpringAnimation { spring: 4.8; damping: 0.35; mass: 0.8; epsilon: 0.01 } }
+
+                RowLayout {
+                    id: tempModeBadgeRow
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    anchors.topMargin: 5
+                    anchors.bottomMargin: 5
+                    spacing: 6
+
+                    Text {
+                        text: parent.parent.modeVal === "permanent_only" ? "🛡️" : "⏳"
+                        font.pixelSize: 10
+                    }
+                    Text {
+                        text: {
+                            var m = parent.parent.modeVal
+                            if (m === "temp_first") return subTab1Content.view.tr("badge_temp_first", "Expiring files will be queued at the front (earliest expiry first) before permanent files.")
+                            if (m === "temp_only") return subTab1Content.view.tr("badge_temp_only", "Only expiring Pawchive temporary files will be downloaded — permanent files and embeds are skipped.")
+                            if (m === "permanent_only") return subTab1Content.view.tr("badge_temp_perm_only", "Expiring Pawchive temporary files will be skipped — only permanent files will be downloaded.")
+                            return ""
+                        }
+                        font.family: "Segoe UI, sans-serif"
+                        font.pixelSize: 10
+                        color: parent.parent.modeVal === "temp_only" ? "#D8B4FE" : (parent.parent.modeVal === "temp_first" ? "#7DD3FC" : "#D6D3D1")
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+        }
+    }
 }

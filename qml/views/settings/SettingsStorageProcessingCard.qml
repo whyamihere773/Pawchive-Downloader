@@ -192,11 +192,43 @@ CardSection {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+
+            Text {
+                text: tr("opt_pawchive_temp_mode", "Pawchive expiring / temporary files (t1.pawchive.pw):")
+                font.family: "Segoe UI, sans-serif"
+                font.pixelSize: 12
+                color: "#CBD5E1"
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+            }
+
+            StyledComboBox {
+                objectName: "settingsPawchiveTempModeCombo"
+                implicitHeight: 30
+                implicitWidth: 260
+                Layout.maximumWidth: 280
+                model: [
+                    { text: tr("pawchive_temp_all", "All Files (Expiring + Permanent)"), value: "all" },
+                    { text: tr("pawchive_temp_first", "Expiring First (Priority Queue)"), value: "temp_first" },
+                    { text: tr("pawchive_temp_only", "Expiring Only (Filter)"), value: "temp_only" },
+                    { text: tr("pawchive_temp_perm_only", "Permanent Only (Skip Expiring)"), value: "permanent_only" }
+                ]
+                value: storageProcCard.view.bridge ? storageProcCard.view.bridge.pawchiveTempFilesMode : "all"
+                tooltip: tr("opt_pawchive_temp_mode_tip", "Choose how to handle Pawchive's temporary 30-day files: download everything normally, grab expiring files first before time runs out, filter to expiring files only, or skip them.")
+                onValuePicked: function(v) { if (storageProcCard.view.bridge) storageProcCard.view.bridge.pawchiveTempFilesMode = v }
+            }
+        }
+
         StyledCheckBox {
-            text: tr("opt_download_pawchive_temp", "Download Pawchive temporary oversized files (t1.pawchive.pw)")
-            tooltip: tr("opt_download_pawchive_temp_tip", "Download oversized files that Pawchive keeps in temporary 30-day storage")
-            checked: storageProcCard.view.bridge ? storageProcCard.view.bridge.downloadPawchiveTemporaryFiles : true
-            onCheckedChanged: if (storageProcCard.view.bridge) storageProcCard.view.bridge.downloadPawchiveTemporaryFiles = checked
+            objectName: "settingsSavePostLinksCheck"
+            text: tr("opt_save_post_links", "Save extracted post links next to files (post_links.txt)")
+            tooltip: tr("opt_save_post_links_tip", "During normal downloads, scan each post for external cloud/mirror links (same engine as Extract Links) and save them into post_links.txt beside the post's files, or into a single combined post+ID list when downloading into one folder.")
+            checked: storageProcCard.view.bridge ? storageProcCard.view.bridge.savePostLinks : false
+            onCheckedChanged: if (storageProcCard.view.bridge) storageProcCard.view.bridge.savePostLinks = checked
         }
 
         StyledCheckBox {

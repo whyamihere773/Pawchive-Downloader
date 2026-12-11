@@ -467,6 +467,111 @@ ColumnLayout {
                 }
             }
 
+            // Save post_links.txt toggle
+            Rectangle {
+                id: saveLinksToggle
+                objectName: "savePostLinksToggle"
+                property bool active: subTab2Content.view.bridge ? subTab2Content.view.bridge.savePostLinks : false
+                implicitWidth: Math.min(parent.width, Math.max(230, linksTexts.implicitWidth + 66))
+                implicitHeight: 36
+                radius: 10
+                color: active ? "#0D1E2E" : "#141922"
+                border.color: active ? "#0EA5E9" : "#1E2433"
+                border.width: 1
+
+                scale: linksMouse.pressed ? 0.95 : (linksMouse.containsMouse ? 1.025 : 1.0)
+                Behavior on scale { SpringAnimation { spring: 5.0; damping: 0.34; mass: 0.75; epsilon: 0.005 } }
+
+                transform: Translate {
+                    y: linksMouse.containsMouse ? -1.5 : 0
+                    Behavior on y { SpringAnimation { spring: 4.5; damping: 0.36; mass: 0.85; epsilon: 0.1 } }
+                }
+
+                Behavior on color { ColorAnimation { duration: 180 } }
+                Behavior on border.color { ColorAnimation { duration: 180 } }
+
+                Rectangle {
+                    width: 3
+                    height: parent.height - 10
+                    radius: 2
+                    anchors { left: parent.left; leftMargin: 0; verticalCenter: parent.verticalCenter }
+                    color: saveLinksToggle.active ? "#0EA5E9" : "#2D3748"
+                    Behavior on color { ColorAnimation { duration: 180 } }
+                }
+
+                RowLayout {
+                    anchors { fill: parent; leftMargin: 12; rightMargin: 10 }
+                    spacing: 8
+
+                    Rectangle {
+                        id: linksTrack
+                        width: 32; height: 18; radius: 9
+                        color: saveLinksToggle.active ? "#0EA5E9" : "#2D3748"
+                        Behavior on color { ColorAnimation { duration: 180 } }
+
+                        Rectangle {
+                            id: linksThumb
+                            width: 12; height: 12; radius: 6
+                            color: "white"
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: saveLinksToggle.active ? parent.width - width - 3 : 3
+                            Behavior on x { SpringAnimation { spring: 4.8; damping: 0.35; mass: 0.75; epsilon: 0.1 } }
+                        }
+                    }
+
+                    ColumnLayout {
+                        id: linksTexts
+                        spacing: 1
+                        Layout.fillWidth: true
+                        Text {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: subTab2Content.view.tr("toggle_save_post_links", "Save post_links.txt")
+                            color: saveLinksToggle.active ? "#E2E8F0" : "#64748B"
+                            font.pixelSize: 12
+                            font.family: "Segoe UI, sans-serif"
+                            font.weight: Font.Medium
+                            Behavior on color { ColorAnimation { duration: 180 } }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: subTab2Content.view.tr("toggle_save_post_links_sub", "extracted links beside files")
+                            color: saveLinksToggle.active ? "#38BDF8" : "#374151"
+                            font.pixelSize: 9
+                            font.family: "Segoe UI, sans-serif"
+                            Behavior on color { ColorAnimation { duration: 180 } }
+                        }
+                    }
+                }
+
+                MouseArea {
+                    id: linksMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (subTab2Content.view.bridge) subTab2Content.view.bridge.savePostLinks = !saveLinksToggle.active
+                    }
+                }
+
+                ToolTip {
+                    visible: linksMouse.containsMouse
+                    delay: 450
+                    text: subTab2Content.view.tr(
+                        "toggle_save_post_links_tip",
+                        "Saves external cloud/mirror links found in each post into post_links.txt beside its files (or as one combined Post Title + ID list when Subfolder Per Post is off)."
+                    )
+                }
+
+                Connections {
+                    target: subTab2Content.view.bridge
+                    function onSavePostLinksChanged() {
+                        saveLinksToggle.active = subTab2Content.view.bridge.savePostLinks
+                    }
+                }
+            }
+
             // Open folder when done toggle
             Rectangle {
                 id: openFolderToggle

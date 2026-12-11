@@ -490,7 +490,10 @@ class DownloadTask:
         self._tried_urls: List[str] = []      # servers tried for this file (for the log)
         self.used_preview = False   # True when only the small preview copy could be fetched
         self.is_unimported = False  # True when full-size file isn't hosted on Pawchive yet (non-retryable)
+        self.is_temporary = False   # True when sourced from Pawchive temporary storage (t1-t4.pawchive.pw)
+        self.temp_expires_ts = 0.0  # Unix timestamp when temporary URL expires (0 if unknown)
         self.post_info_path = ""    # post_info.txt to write once this post's first file is saved
+        self.post_links_path = ""   # post_links.txt to write once this post's first file is saved
 
     @property
     def filename(self) -> str:
@@ -524,6 +527,8 @@ class DownloadTask:
             "fallback_urls": list(getattr(self, "fallback_urls", []) or []),
             "used_preview": bool(getattr(self, "used_preview", False)),
             "is_unimported": bool(getattr(self, "is_unimported", False)),
+            "is_temporary": bool(getattr(self, "is_temporary", False)),
+            "temp_expires_ts": float(getattr(self, "temp_expires_ts", 0.0) or 0.0),
             "options": self.options.to_dict() if (getattr(self, "options", None) and hasattr(self.options, "to_dict")) else None,
         }
 
@@ -553,6 +558,11 @@ class DownloadTask:
         t.fallback_urls = [u for u in (d.get("fallback_urls") or []) if isinstance(u, str)]
         t.used_preview = bool(d.get("used_preview", False))
         t.is_unimported = bool(d.get("is_unimported", False))
+        t.is_temporary = bool(d.get("is_temporary", False))
+        try:
+            t.temp_expires_ts = float(d.get("temp_expires_ts", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            t.temp_expires_ts = 0.0
         t.downloaded_bytes = max(0, safe_int(d.get("downloaded_bytes", 0), 0))
         t.status = d.get("status", "pending")
         t.error_msg = d.get("error_msg", "")

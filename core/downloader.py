@@ -150,6 +150,8 @@ class KemonoDownloader(
         self._clean_cookie: str = ""
         self._post_info_pending: Dict[Any, str] = {}   # post_info.txt path -> text, written after the first file
         self._post_info_owners: Dict[Tuple[str, str], str] = {}
+        self._post_links_pending: Dict[Tuple[str, str], Tuple[str, bool, List[str]]] = {}
+        self._post_links_owners: Dict[Tuple[str, str], str] = {}
         self._already_there = Counter()
         self._status_counter = StatusCounter()
         self._counter_sig = None

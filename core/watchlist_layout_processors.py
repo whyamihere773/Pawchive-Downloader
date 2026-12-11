@@ -37,7 +37,7 @@ _DEDUP_IGNORED_EXTS = {
 }
 _DEDUP_SKIP_NAMES = {
     "thumbs.db", "desktop.ini", ".ds_store",
-    "post_info.txt", "info.txt", "post_metadata.json", "post_metadata.txt",
+    "post_info.txt", "info.txt", "post_links.txt", "post_metadata.json", "post_metadata.txt",
 }
 
 

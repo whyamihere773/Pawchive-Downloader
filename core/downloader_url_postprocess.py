@@ -118,6 +118,17 @@ class DownloaderUrlPostprocessMixin(PawchiveTempResolverMixin):
                 content = self._post_info_pending.pop(path, None)
             if content is not None:
                 _write_post_info(path, content, post_id)
+        links_path = getattr(task, "post_links_path", "")
+        if links_path:
+            pending_links = getattr(self, "_post_links_pending", None)
+            if pending_links:
+                entry = pending_links.pop((links_path, post_id), None)
+                if entry is None:
+                    entry = pending_links.pop(links_path, None)
+                if entry is not None:
+                    from core.post_links_writer import write_post_links
+                    l_content, l_consolidated, l_urls = entry
+                    write_post_links(links_path, l_content, post_id=post_id, urls=l_urls, consolidated=l_consolidated)
 
     def _finalize_part(self, task: DownloadTask, options: FilterOptions, part_path: str, final_size: int,
                        hasher=None, strict_hash: bool = False, is_upgrade_download: bool = False,

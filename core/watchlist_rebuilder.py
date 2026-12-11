@@ -32,7 +32,7 @@ _IGNORED_EXTS = {
     ".bak", ".swp", ".swo", ".temp", ".ds_store", ".url", ".lnk",
 }
 _IGNORED_NAMES = {
-    "thumbs.db", "desktop.ini", ".ds_store", "post_info.txt", "info.txt",
+    "thumbs.db", "desktop.ini", ".ds_store", "post_info.txt", "info.txt", "post_links.txt",
 }
 _INDEX_PREFIX_RE = re.compile(r"^(?:\d{4}-\d{2}-\d{2}[_\-\s]+)?(?:\d{1,5}[_\-\s]+)?(.+)$")
 

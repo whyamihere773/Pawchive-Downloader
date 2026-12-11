@@ -268,6 +268,28 @@ ColumnLayout {
                         }
                     }
                 }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.columnSpan: tabRoot.isNarrow ? 1 : 2
+                    spacing: 4
+                    Text { text: "Pawchive Expiring / Temporary Files"; font.pixelSize: 11; color: "#CBD5E1" }
+                    StyledComboBox {
+                        objectName: "layoutOnlinePawchiveTempCombo"
+                        Layout.fillWidth: true
+                        value: tabRoot.modal.optPawchiveTempFilesMode
+                        model: [
+                            { text: "All Files (Expiring + Permanent)", value: "all" },
+                            { text: "Expiring First (Priority Queue)", value: "temp_first" },
+                            { text: "Expiring Only (Filter)", value: "temp_only" },
+                            { text: "Permanent Only (Skip Expiring)", value: "permanent_only" }
+                        ]
+                        onValuePicked: function(val) {
+                            tabRoot.modal.optPawchiveTempFilesMode = String(val)
+                            tabRoot.modal.markOnlineOptionEdited()
+                        }
+                    }
+                }
             }
         }
     }
@@ -362,6 +384,15 @@ ColumnLayout {
                         onToggled: function(v) { tabRoot.modal.optSavePostMetadata = v; tabRoot.modal.markOnlineOptionEdited() }
                     }
                     Text { Layout.fillWidth: true; text: "Save post_info.txt Metadata"; font.pixelSize: 11; color: "#E2E8F0"; wrapMode: Text.WordWrap }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 8
+                    StyledSwitch {
+                        checked: tabRoot.modal.optSavePostLinks; accentColor: "#0EA5E9"
+                        onToggled: function(v) { tabRoot.modal.optSavePostLinks = v; tabRoot.modal.markOnlineOptionEdited() }
+                    }
+                    Text { Layout.fillWidth: true; text: "Save post_links.txt (Extracted Links)"; font.pixelSize: 11; color: "#E2E8F0"; wrapMode: Text.WordWrap }
                 }
 
                 RowLayout {

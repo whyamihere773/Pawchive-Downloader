@@ -49,6 +49,7 @@ from core.filter_engine import (
     FilterOptions,
     classify_settings_change,
     normalize_date_folder_mode,
+    normalize_pawchive_temp_files_mode,
 )
 from core.filter_options import safe_float, safe_int
 from core.folder_naming import is_creator_folder, pick_creator_folder
@@ -208,7 +209,12 @@ def init_bridge_core_state(self) -> None:
     self._show_console_links = bool(saved_settings.get("show_console_links", True))
     self._scan_content_images = saved_settings.get("scan_content_images", True)
     self._download_dms = bool(saved_settings.get("download_dms", False))
-    self._download_pawchive_temporary_files = saved_settings.get("download_pawchive_temporary_files", True)
+    _legacy_temp = saved_settings.get("download_pawchive_temporary_files", True)
+    self._pawchive_temp_files_mode = normalize_pawchive_temp_files_mode(
+        saved_settings.get("pawchive_temp_files_mode", ""),
+        legacy_bool=bool(_legacy_temp),
+    )
+    self._download_pawchive_temporary_files = self._pawchive_temp_files_mode != "permanent_only"
     self._compress_webp = saved_settings.get("compress_webp", False)
     self._webp_quality = str(saved_settings.get("webp_quality", "balanced"))
     self._write_audio_metadata = bool(saved_settings.get("write_audio_metadata", False))
@@ -292,6 +298,7 @@ def init_bridge_core_state(self) -> None:
     self._user_agent = saved_settings.get("user_agent", "")
     self._download_delay = max(0.0, safe_float(saved_settings.get("download_delay", 2.0), 2.0))
     self._save_post_metadata = bool(saved_settings.get("save_post_metadata", True))
+    self._save_post_links = bool(saved_settings.get("save_post_links", False))
     self._write_sidecars = bool(saved_settings.get("write_sidecars", False))
     self._sidecar_format = str(saved_settings.get("sidecar_format", "json"))
     self._sidecar_scope = str(saved_settings.get("sidecar_scope", "per_file"))
@@ -523,7 +530,7 @@ def init_bridge_runtime_and_signals(self) -> None:
         "filterTypeChanged", "exactExtensionsChanged", "skipArchivesChanged",
         "downloadThumbnailsOnlyChanged", "fallbackToThumbnailsChanged", "redownloadSmallFilesChanged",
         "skipPostCoversChanged", "scanContentImagesChanged", "downloadDmsChanged",
-        "downloadPawchiveTemporaryFilesChanged", "compressWebpChanged", "webpQualityChanged",
+        "downloadPawchiveTemporaryFilesChanged", "pawchiveTempFilesModeChanged", "compressWebpChanged", "webpQualityChanged",
         "writeAudioMetadataChanged", "keepDuplicatesChanged", "favoriteModeChanged",
         "subfolderPerPostChanged", "datePrefixChanged", "siteInFolderNameChanged",
         "fileIndexPrefixChanged", "separateFoldersByKnownChanged", "downloadRevisionsChanged",
@@ -531,7 +538,7 @@ def init_bridge_runtime_and_signals(self) -> None:
         "mangaModeChanged", "filenameStyleChanged", "filenameTemplateChanged",
         "proxyUrlChanged", "bandwidthLimitEnabledChanged", "bandwidthLimitValueChanged",
         "bandwidthLimitUnitChanged", "threadsCountChanged", "threadsLockedChanged",
-        "downloadDelayChanged", "savePostMetadataChanged", "writeSidecarsChanged",
+        "downloadDelayChanged", "savePostMetadataChanged", "savePostLinksChanged", "writeSidecarsChanged",
         "sidecarFormatChanged", "sidecarScopeChanged", "downloadEmbedsChanged",
         "embedCookiesBrowserChanged", "knownRecognitionModeChanged", "aiRecognitionEnabledChanged",
         "aiEngineModeChanged", "tagFolderModeChanged", "groupFileTypeChanged", "dateFolderModeChanged", "fileOrderChanged",

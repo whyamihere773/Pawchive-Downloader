@@ -732,6 +732,9 @@ class DownloaderTaskBuilderFilesMixin:
             )
             task.options = options
             task.fallback_urls = candidate_urls[1:]
+            from core.post_links_writer import is_pawchive_temporary_file, pawchive_temp_expiry_ts
+            task.is_temporary = is_pawchive_temporary_file(fobj)
+            task.temp_expires_ts = pawchive_temp_expiry_ts(fobj) if task.is_temporary else 0.0
             if file_is_unimported:
                 task.is_unimported_preview = True
                 unimported_thumbs_queued += 1
