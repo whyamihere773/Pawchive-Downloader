@@ -511,6 +511,7 @@ class BrowserCartDispatchMixin(BrowserSignalsMixin):
                 watchlist_manager=wl_mgr,
                 explicit_local_dirs=list(it.get("local_dirs") or []),
                 create_creator_folder=(True if multi else bool(create_creator_folder)),
+                apply_global_settings=bool(getattr(self._app_bridge, "_watchlist_apply_global_settings", True)),
             )
             adir = str(ctx.get("artist_dir") or "")
             if not first_artist_dir and adir:

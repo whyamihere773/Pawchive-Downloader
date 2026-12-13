@@ -422,9 +422,23 @@ Item {
     function _handleWheelScroll(flickItem, anim, event, maxMomentum) {
         var delta = event.angleDelta.y
         if (delta === 0) return
-        var mult = ScrollPhysics.stepWheelMomentum(flickItem, delta, maxMomentum || 3.0)
-        var step = (delta / 120.0) * 120 * mult
+        var src = root.bridge || (typeof appBridge !== "undefined" ? appBridge : null)
+        var noAnim = !!(src && src.disableAllAnimations)
+        var smooth = !noAnim && ((src && src.smoothScrollingEnabled !== undefined) ? src.smoothScrollingEnabled : true)
+        var speedMult = (src && src.scrollSpeedMultiplier !== undefined) ? src.scrollSpeedMultiplier : 1.0
         var maxY = Math.max(0, flickItem.contentHeight - flickItem.height)
+        if (!smooth) {
+            anim.stop()
+            flickItem._scrollStreak = 0
+            flickItem._wheelMomentum = 1.0
+            var fixedStep = (delta / 120.0) * 96 * speedMult
+            flickItem.contentY = Math.max(0, Math.min(maxY, flickItem.contentY - fixedStep))
+            flickItem._targetY = flickItem.contentY
+            event.accepted = true
+            return
+        }
+        var mult = ScrollPhysics.stepWheelMomentum(flickItem, delta, maxMomentum || 3.0)
+        var step = (delta / 120.0) * 120 * mult * speedMult
         if (!anim.running) flickItem._targetY = flickItem.contentY
         flickItem._targetY = Math.max(0, Math.min(maxY, flickItem._targetY - step))
         anim.stop()

@@ -95,6 +95,18 @@ class SettingsPropsExtendedMixin(AppBridgeSignalsMixin):
             self.subfolderPerPostChanged.emit()
             self._settings_save_timer.start()
 
+    @Property(bool, notify=AppBridgeSignalsMixin.createCreatorFolderChanged)
+    def createCreatorFolder(self) -> bool:
+        return self._create_creator_folder
+
+    @createCreatorFolder.setter
+    def createCreatorFolder(self, val: bool):
+        bval = bool(val)
+        if self._create_creator_folder != bval:
+            self._create_creator_folder = bval
+            self.createCreatorFolderChanged.emit()
+            self.scheduleSaveSettings()
+
     @Property(bool, notify=AppBridgeSignalsMixin.datePrefixChanged)
     def datePrefix(self) -> bool:
         return self._date_prefix

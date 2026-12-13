@@ -137,12 +137,15 @@ class DownloaderPostLayoutMixin:
                 self._unmatched_known_count = getattr(self, "_unmatched_known_count", 0) + 1
                 folder_parts.append("Other")
 
-            folder_parts.append(creator_folder)
+            if getattr(options, "create_creator_folder", True):
+                folder_parts.append(creator_folder)
         else:
             if artist_dir:
                 folder_parts = [artist_dir]
-            else:
+            elif getattr(options, "create_creator_folder", True):
                 folder_parts = [base_dir, creator_folder]
+            else:
+                folder_parts = [base_dir]
 
         # Tag-based subfolder (Pawchive / cum.st only — other providers have no tags)
         if options.tag_folder_mode:

@@ -398,6 +398,15 @@ class PostSelectionQueueMixin(AppBridgeSignalsMixin):
         )
         try:
             sel_batch_id = f"{parsed.service}_{parsed.user_id}"
+            sel_artist_dir = None
+            sel_custom_folder = False
+            if not parsed.is_external_provider and parsed.user_id:
+                wl_entry = self._watchlist_manager._find(parsed.user_id, parsed.service)
+                if wl_entry and getattr(wl_entry, "custom_folder", False) and wl_entry.download_dir:
+                    sel_artist_dir = os.path.normpath(wl_entry.download_dir)
+                    sel_custom_folder = True
+            if sel_artist_dir is None and not getattr(options, "create_creator_folder", True) and download_dir_snap:
+                sel_artist_dir = os.path.normpath(download_dir_snap)
             tasks = self.downloader.build_tasks_from_posts(
                 posts=filtered_posts,
                 creator_name=creator_name,
@@ -406,6 +415,7 @@ class PostSelectionQueueMixin(AppBridgeSignalsMixin):
                 base_dir=download_dir_snap,
                 options=options,
                 batch_id=sel_batch_id,
+                artist_dir=sel_artist_dir,
                 user_id=parsed.user_id if not parsed.is_external_provider else "",
                 progress_callback=lambda cur, tot, txt: self._update_scan_progress(txt, cur, tot, gen=scan_gen),
             )
@@ -476,8 +486,9 @@ class PostSelectionQueueMixin(AppBridgeSignalsMixin):
                         user_id=parsed.user_id if not parsed.is_external_provider else "",
                         domain=parsed.domain,
                         base_dir=download_dir_snap,
-                        artist_dir=None,
+                        artist_dir=sel_artist_dir,
                         from_watchlist=False,
+                        custom_folder=sel_custom_folder,
                         posts=list(filtered_posts),
                         fetched_dms=bool(getattr(parsed, "is_dms", False)),
                         fetched_comments=(options.character_scope in ("comments", "all")),

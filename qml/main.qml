@@ -135,6 +135,14 @@ ApplicationWindow {
         NumberAnimation { target: appWindow; property: "chromeSlide"; to: 1; duration: 380; easing.type: Easing.InBack; easing.overshoot: 1.25 }
     }
     onHideDownloadChromeChanged: {
+        if (appBridge && appBridge.disableAllAnimations) {
+            chromeShowAnim.stop()
+            chromeHideAnim.stop()
+            chromeProgress = hideDownloadChrome ? 0 : 1
+            chromeOpacity = hideDownloadChrome ? 0 : 1
+            chromeSlide = hideDownloadChrome ? 1 : 0
+            return
+        }
         if (hideDownloadChrome) { chromeShowAnim.stop(); chromeHideAnim.restart() }
         else { chromeHideAnim.stop(); chromeShowAnim.restart() }
     }
@@ -142,6 +150,9 @@ ApplicationWindow {
     onCurrentTabChanged: {
         if (typeof topTabBar !== "undefined" && topTabBar && topTabBar.ensureIndexVisible) {
             topTabBar.ensureIndexVisible(currentTab)
+        }
+        if (appBridge && appBridge.disableAllAnimations) {
+            appBridge.syncDisabledAnimations()
         }
     }
 
@@ -224,11 +235,12 @@ ApplicationWindow {
 
             property real targetBlur: (appBridge && appBridge.privacyModeActive) ? 2.5 : 0.0
             property real animatedBlur: 0.0
+            readonly property bool instantPrivacyBlur: !!(appBridge && (appBridge.disablePrivacyBlurAnim || appBridge.reducedMotion || appBridge.disableAllAnimations))
             onTargetBlurChanged: animatedBlur = targetBlur
 
             Behavior on animatedBlur {
                 NumberAnimation {
-                    duration: (appBridge && appBridge.privacyModeActive) ? 300 : 180
+                    duration: mainAppContentArea.instantPrivacyBlur ? 0 : ((appBridge && appBridge.privacyModeActive) ? 300 : 180)
                     easing.type: (appBridge && appBridge.privacyModeActive) ? Easing.OutBack : Easing.OutCubic
                     easing.overshoot: 1.15
                 }
@@ -637,6 +649,9 @@ ApplicationWindow {
         function onPostActionCountdownStarted(actionLabel) {
             countdownModal.actionLabel = actionLabel
             countdownModal.isOpen = true
+        }
+        function onDownloadCompletionBannerRequested(bannerMsg) {
+            appWindow.showToast(bannerMsg)
         }
         function onExportCompleted(filePath, wasDownloading) {
             exportConfirmModal.exportedFilePath = filePath

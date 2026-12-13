@@ -385,8 +385,9 @@ Rectangle {
 
                 ScrollBar.vertical: ScrollBar {
                     id: logScrollBar
+                    readonly property bool _alwaysShow: (typeof appBridge !== "undefined" && appBridge && appBridge.alwaysShowScrollbars !== undefined) ? appBridge.alwaysShowScrollbars : false
                     active: true
-                    policy: ScrollBar.AsNeeded
+                    policy: _alwaysShow ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
                     onPositionChanged: {
                         if (pressed) {
                             // User is actively dragging the scrollbar thumb
@@ -443,12 +444,16 @@ Rectangle {
                         anchors.rightMargin: 6
                         spacing: 6
 
-                        // Timestamp
+                        // Timestamp (hidden when Compact Console Prefixes is enabled)
                         Text {
+                            readonly property bool _compact: (typeof appBridge !== "undefined" && appBridge && appBridge.consoleCompactPrefixes !== undefined) ? appBridge.consoleCompactPrefixes : false
+                            readonly property int _cFont: (typeof appBridge !== "undefined" && appBridge && appBridge.consoleFontSize !== undefined) ? appBridge.consoleFontSize : 11
+                            readonly property bool _hc: (typeof appBridge !== "undefined" && appBridge && appBridge.highContrastMode !== undefined) ? appBridge.highContrastMode : false
+                            visible: !_compact
                             text: model.timestamp
                             font.family: "Cascadia Code, Consolas, monospace"
-                            font.pixelSize: 10
-                            color: rowItem.isSelected ? "#94A3B8" : "#64748B"
+                            font.pixelSize: Math.max(8, _cFont - 1)
+                            color: _hc ? "#CBD5E1" : (rowItem.isSelected ? "#94A3B8" : "#64748B")
                         }
 
                         // Level Badge (Vibrant colored icon with matching tinted border)
@@ -483,8 +488,10 @@ Rectangle {
                                 return linked
                             }
                             font.family: "Cascadia Code, Consolas, monospace"
-                            font.pixelSize: 11
-                            color: rowItem.isSelected ? "#F1F5F9" : ((typeof model.levelColor !== "undefined" && model.levelColor) ? model.levelColor : "#CBD5E1")
+                            font.pixelSize: (typeof appBridge !== "undefined" && appBridge && appBridge.consoleFontSize !== undefined) ? appBridge.consoleFontSize : 11
+                            color: (typeof appBridge !== "undefined" && appBridge && appBridge.highContrastMode)
+                                ? "#FFFFFF"
+                                : (rowItem.isSelected ? "#F1F5F9" : ((typeof model.levelColor !== "undefined" && model.levelColor) ? model.levelColor : "#CBD5E1"))
                             wrapMode: Text.WrapAnywhere
                             textFormat: Text.RichText
                         }

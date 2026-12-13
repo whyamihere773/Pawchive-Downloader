@@ -156,6 +156,10 @@ Item {
         watchlistSettingsModal.open(uid, svc)
     }
 
+    function openAdoptLegacyModal(uid, svc, cname) {
+        watchlistAdoptLegacyModal.open(uid, svc, cname)
+    }
+
     function openRedownloadModal(uid, svc) {
         watchlistRedownloadModal.open(uid, svc)
     }
@@ -262,6 +266,42 @@ Item {
                                 }
                             }
                         }
+                    }
+                }
+
+                // Actors Directory toggle pill (Issue #58-4)
+                Rectangle {
+                    id: actorsTogglePill
+                    objectName: "watchlistActorsToggleBtn"
+                    height: 24
+                    implicitWidth: actorsPillTxt.implicitWidth + 16
+                    radius: 12
+                    readonly property bool isOn: actorsBar.expanded || actorsBar.activeActor.length > 0
+                    color: isOn ? "#361238" : (actorsPillMouse.containsMouse ? "#1D1629" : "#0D111A")
+                    border.color: isOn ? "#EC4899" : (actorsPillMouse.containsMouse ? "#9D174D" : "#1A2234")
+                    border.width: 1
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on border.color { ColorAnimation { duration: 120 } }
+
+                    Text {
+                        id: actorsPillTxt
+                        anchors.centerIn: parent
+                        text: actorsBar.activeActor.length > 0 ? ("🎭 " + actorsBar.activeActor) : "🎭 Actors"
+                        font.family: "Segoe UI, sans-serif"
+                        font.pixelSize: 10
+                        font.weight: actorsTogglePill.isOn ? Font.Bold : 600
+                        color: actorsTogglePill.isOn ? "#FBCFE8" : (actorsPillMouse.containsMouse ? "#F9A8D4" : "#94A3B8")
+                    }
+
+                    MouseArea {
+                        id: actorsPillMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        ToolTip.visible: containsMouse
+                        ToolTip.delay: 250
+                        ToolTip.text: "Show or hide Actors Directory (group & filter creators by actor with photos)"
+                        onClicked: actorsBar.expanded = !actorsBar.expanded
                     }
                 }
 
@@ -439,6 +479,12 @@ Item {
                 }
             }
 
+            WatchlistActorsBar {
+                id: actorsBar
+                objectName: "watchlistActorsBar"
+                view: root
+            }
+
             WatchlistEntryList {
                 view: root
             }
@@ -515,6 +561,19 @@ Item {
         }
         onRedownloadRequested: function(uid, svc) {
             watchlistRedownloadModal.open(uid, svc)
+        }
+        onAdoptLegacyRequested: function(uid, svc, cname) {
+            watchlistSettingsModal.close()
+            root.openAdoptLegacyModal(uid, svc, cname)
+        }
+    }
+
+    WatchlistAdoptLegacyModal {
+        id: watchlistAdoptLegacyModal
+        objectName: "watchlistAdoptLegacyModal"
+        bridge: root.bridge
+        onAdoptCompleted: function(summary) {
+            resultToast.showCustom("✅ " + summary)
         }
     }
 

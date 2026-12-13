@@ -14,6 +14,7 @@ Item {
     // Requested but not built yet (while a Component is built in the background the loader
     // doesn't report Loader.Loading, so this is what the spinner follows)
     readonly property bool building: (wanted || loader.active) && !ready
+    readonly property bool _noAnim: (typeof appBridge !== "undefined" && appBridge && appBridge.disableAllAnimations) ? true : false
     signal loaded()
 
     Loader {
@@ -24,10 +25,13 @@ Item {
         sourceComponent: lazyTab.sourceComponent
         onLoaded: {
             active = true                       // keep it once built
+            if (typeof appBridge !== "undefined" && appBridge && appBridge.disableAllAnimations && item) {
+                appBridge.syncDisabledAnimationsFor(item)
+            }
             lazyTab.loaded()
         }
         opacity: status === Loader.Ready ? 1.0 : 0.0
-        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: lazyTab._noAnim ? 0 : 180; easing.type: Easing.OutCubic } }
     }
 
     // Shown only when building takes longer than a blink, so quick tabs don't flicker
@@ -39,7 +43,7 @@ Item {
         property bool slow: false
         opacity: (slow && lazyTab.building) ? 1.0 : 0.0
         visible: opacity > 0.01
-        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: lazyTab._noAnim ? 0 : 160; easing.type: Easing.OutCubic } }
 
         Timer {
             interval: 120
@@ -85,7 +89,7 @@ Item {
                     to: 360
                     duration: 900
                     loops: Animation.Infinite
-                    running: busy.visible
+                    running: busy.visible && !lazyTab._noAnim
                 }
             }
         }

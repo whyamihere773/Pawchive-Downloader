@@ -33,7 +33,8 @@ IGNORED_DIRNAMES = {
 
 KNOWN_SERVICES = {
     "patreon", "fanbox", "fantia", "subscribestar", "boosty",
-    "gumroad", "discord", "dlsite", "afdian", "bunkr", "coomer", "kemono"
+    "gumroad", "discord", "dlsite", "afdian", "bunkr", "coomer", "kemono",
+    "onlyfans", "fansly", "candfans", "coomerfans",
 }
 
 
@@ -694,20 +695,28 @@ class ArchiveRebuilder:
         if date_match:
             post_title = date_match.group(2).strip() or post_folder_name
 
-        # If post title contains an ID hint, e.g. "Title (123456)"
-        id_match = re.search(r"\((\d{4,12})\)$", post_folder_name)
+        # If post title or filename contains an ID hint, e.g. "Title (123456)", "[123456]", or "post_123456"
+        id_match = re.search(r"[\(\[](\d{4,14})[\)\]]", post_folder_name)
         if id_match:
             post_id = id_match.group(1)
+        if not post_id:
+            from core.legacy_library_adopter import extract_embedded_post_id
+            post_id = extract_embedded_post_id(os.path.basename(file_path), post_folder_name)
 
-        # Check if creator folder or higher folder has a service hint, e.g. "Patreon"
+        # Check if creator folder or higher folder has a service hint, e.g. "Creator (@handle) [onlyfans]" or "Patreon"
         service = "kemono"
         creator_name = creator_folder_name or "Unknown Creator"
 
-        for part in file_path.replace("\\", "/").split("/"):
-            part_lower = part.lower().strip()
-            if part_lower in KNOWN_SERVICES:
-                service = part_lower
-                break
+        svc_bracket_m = re.search(r"\[([A-Za-z0-9._\-]+)\]\s*$", creator_name)
+        if svc_bracket_m and svc_bracket_m.group(1).lower() in KNOWN_SERVICES:
+            service = svc_bracket_m.group(1).lower()
+            creator_name = creator_name[: svc_bracket_m.start()].strip() or creator_name
+        else:
+            for part in file_path.replace("\\", "/").split("/"):
+                part_lower = part.lower().strip()
+                if part_lower in KNOWN_SERVICES:
+                    service = part_lower
+                    break
 
         return {
             "service": service,

@@ -2,10 +2,13 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../../components"
+import "../../components/A11yPalette.js" as A11yPalette
 
 // Individual file tasks SmoothListView for QueueView.
 SmoothListView {
     id: queueList
+    readonly property string _cbMode: (typeof appBridge !== "undefined" && appBridge && appBridge.colorBlindMode) ? appBridge.colorBlindMode : "none"
+    readonly property bool _hc: (typeof appBridge !== "undefined" && appBridge && appBridge.highContrastMode) ? true : false
 
     required property var view
     Layout.fillWidth: true
@@ -23,7 +26,15 @@ delegate: Rectangle {
     implicitHeight: height
     radius: 6
     color: rowIsUnimported ? "#1F1910" : (model.status === "failed" ? "#1F161A" : (model.status === "downloading" ? "#131E2E" : (model.status === "skipped" ? "#1C150E" : (delegateHover.containsMouse ? "#1D222F" : "#1A1E29"))))
-    border.color: rowIsUnimported ? "#D97706" : (model.status === "downloading" ? "#38BDF8" : (model.status === "failed" ? "#EF4444" : (model.status === "skipped" ? (delegateHover.containsMouse ? "#F59E0B" : "#B45309") : (delegateHover.containsMouse ? "#3E485D" : "#282E3D"))))
+    border.color: rowIsUnimported
+        ? A11yPalette.statusColor("warning", queueList._cbMode)
+        : (model.status === "downloading"
+            ? "#38BDF8"
+            : (model.status === "failed"
+                ? A11yPalette.statusColor("danger", queueList._cbMode)
+                : (model.status === "skipped"
+                    ? A11yPalette.statusColor("warning", queueList._cbMode)
+                    : (delegateHover.containsMouse ? "#3E485D" : (queueList._hc ? "#52627A" : "#282E3D")))))
     border.width: (model.status === "failed" || model.status === "skipped") ? 1.5 : 1
 
     Behavior on color { ColorAnimation { duration: 160; easing.type: Easing.OutCubic } }
@@ -49,7 +60,7 @@ delegate: Rectangle {
             Layout.fillWidth: true
             spacing: 8
 
-            // Service / Status badge
+            // Service / Status badge (adapts to color-blind palette & includes distinct status glyphs)
             Rectangle {
                 implicitWidth: statusText.implicitWidth + 16
                 implicitHeight: 20
@@ -58,11 +69,11 @@ delegate: Rectangle {
                 Layout.alignment: Qt.AlignVCenter
                 radius: 4
                 color: {
-                    if (delegateRoot.rowIsUnimported) return "#B45309"
-                    if (model.status === "completed") return "#10B981"
+                    if (delegateRoot.rowIsUnimported) return A11yPalette.statusColor("warningBg", queueList._cbMode)
+                    if (model.status === "completed") return A11yPalette.statusColor("success", queueList._cbMode)
                     if (model.status === "downloading") return "#0284C7"
-                    if (model.status === "skipped") return "#D97706"
-                    if (model.status === "failed") return "#EF4444"
+                    if (model.status === "skipped") return A11yPalette.statusColor("warningBg", queueList._cbMode)
+                    if (model.status === "failed") return A11yPalette.statusColor("danger", queueList._cbMode)
                     return "#333A48"
                 }
 
@@ -71,7 +82,7 @@ delegate: Rectangle {
                 Text {
                     id: statusText
                     anchors.centerIn: parent
-                    text: delegateRoot.rowIsUnimported ? "NOT IMPORTED" : model.status.toUpperCase()
+                    text: A11yPalette.statusGlyph(model.status, delegateRoot.rowIsUnimported) + " " + (delegateRoot.rowIsUnimported ? "NOT IMPORTED" : model.status.toUpperCase())
                     font.family: "Segoe UI, sans-serif"
                     font.pixelSize: 9
                     font.bold: true
@@ -109,11 +120,11 @@ delegate: Rectangle {
                         return "#1E293B"
                     }
                     border.color: {
-                        if (delegateRoot.rowIsUnimported) return "#F59E0B"
-                        if (model.status === "completed") return "#10B981"
+                        if (delegateRoot.rowIsUnimported) return A11yPalette.statusColor("warning", queueList._cbMode)
+                        if (model.status === "completed") return A11yPalette.statusColor("success", queueList._cbMode)
                         if (model.status === "downloading") return "#38BDF8"
-                        if (model.status === "skipped") return "#F59E0B"
-                        if (model.status === "failed") return "#EF4444"
+                        if (model.status === "skipped") return A11yPalette.statusColor("warning", queueList._cbMode)
+                        if (model.status === "failed") return A11yPalette.statusColor("danger", queueList._cbMode)
                         return "#334155"
                     }
                     border.width: 1

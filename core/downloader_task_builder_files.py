@@ -28,7 +28,7 @@ from core.providers import is_direct_provider, is_disabled
 _MIME_EXT_MAP = {
     "image/jpeg": ".jpg", "image/jpg": ".jpg", "image/png": ".png",
     "image/gif": ".gif", "image/webp": ".webp", "image/avif": ".avif",
-    "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov",
+    "video/mp4": ".mp4", "video/m4v": ".m4v", "video/x-m4v": ".m4v", "video/webm": ".webm", "video/quicktime": ".mov",
     "video/x-matroska": ".mkv", "video/avi": ".avi",
     "audio/mpeg": ".mp3", "audio/ogg": ".ogg", "audio/wav": ".wav",
     "audio/flac": ".flac", "audio/aac": ".aac",

@@ -1,8 +1,8 @@
 {
-    "version": "1.5.3",
+    "version": "1.5.4",
     "commit": "",
     "short_commit": "",
-    "date": "2026-12-11",
+    "date": "2026-12-13",
     "channel": "release",
     "history": [
         {
@@ -274,6 +274,11 @@
             "version": "1.5.3",
             "date": "2026-12-11",
             "notes": "Added Pawchive Expiring/Temporary Files filter & priority modes (All Files, Expiring First earliest-expiry priority queue, Expiring Only, and Permanent Only) across Filters, Settings, and Watchlist; added opt-in Save post_links.txt during normal downloads to write extracted external links beside each post's files or as a single deduplicated Post Title + ID list in single-folder layouts."
+        },
+        {
+            "version": "1.5.4",
+            "date": "2026-12-13",
+            "notes": "Added Settings -> Accessibility tab with 19 accessibility options including Disable All Animations mode and smooth scrolling toggle; fixed CoomerFans multi-video/mixed post truncation (#57) and Select Posts media resolution; added stable @handle folder matching across display-name changes, multi-source creator fallbacks, Adopt Pre-Existing Downloads (*source.mp4, UUIDs, post IDs), creator social links, custom portraits, and an Actors Directory in Watchlist (#58); fixed exact custom folders & Sort-by-Year consistency across Watchlist, Downloader, Homogeneous Sync, Select Posts, and cloud links (#59)."
         }
     ]
 }

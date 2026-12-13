@@ -588,12 +588,20 @@ class DownloaderEventsMixin(AppBridgeSignalsMixin):
             self._has_saved_session = False
             self.hasSavedSessionChanged.emit()
             
-            # 1. Play sound if requested
-            if self._play_completion_sound:
+            # 1. Play sound if requested (unless global Mute All Sounds is active)
+            if self._play_completion_sound and not bool(getattr(self, "_mute_all_sounds", False)):
                 try:
                     if sys.platform == "win32":
                         import winsound
                         winsound.MessageBeep(winsound.MB_ICONASTERISK)
+                except Exception:
+                    pass
+
+            # 1b. Visual completion banner / toast (accessible alternative or complement to audio chime)
+            if bool(getattr(self, "_visual_completion_banner", True)):
+                try:
+                    banner_msg = message or "Download completed."
+                    self.downloadCompletionBannerRequested.emit(f"✅ {banner_msg}")
                 except Exception:
                     pass
 

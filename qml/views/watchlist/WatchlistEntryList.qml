@@ -36,6 +36,9 @@ SmoothListView {
         readonly property int currentNewPostCount: currentModel ? (currentModel.newPostCount || 0) : 0
         readonly property int currentIgnoredCount: currentModel ? (currentModel.ignoredCount || 0) : 0
         readonly property var currentCachedPosts: (currentModel && currentModel.cachedNewPosts) ? currentModel.cachedNewPosts : []
+        readonly property var artistSocialLinks: (currentModel && currentModel.socialLinks) ? currentModel.socialLinks : []
+        readonly property var artistActors: (currentModel && currentModel.actors) ? currentModel.actors : []
+        readonly property var artistSecondarySources: (currentModel && currentModel.secondarySources) ? currentModel.secondarySources : []
         property int drawerShown: 50
 
         readonly property string artistKey: artistUserId + "_" + artistService
@@ -933,6 +936,13 @@ SmoothListView {
                 }
             }
 
+
+            WatchlistProfileBadgesRow {
+                view: watchListView.view
+                secondarySources: entryCard.artistSecondarySources
+                socialLinks: entryCard.artistSocialLinks
+                actors: entryCard.artistActors
+            }
 
             WatchlistRebuildChooserDrawer {
                 card: entryCard

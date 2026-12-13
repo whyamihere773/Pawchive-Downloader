@@ -14,13 +14,16 @@ Rectangle {
     border.color: "#1E2536"
     border.width: 1
 
-    readonly property bool isCompact: width < 660
+    readonly property bool isCompact: width < 820
+    readonly property bool isUltraCompact: width < 560
+    readonly property bool _reducedMotion: (typeof appBridge !== "undefined" && appBridge && (appBridge.reducedMotion || appBridge.disableAllAnimations)) ? true : false
 
     readonly property var activeBtn: {
         if (subTabDock.view.currentSubTab === 0) return tabBtn0
         if (subTabDock.view.currentSubTab === 1) return tabBtn1
         if (subTabDock.view.currentSubTab === 2) return tabBtn2
-        return tabBtn3
+        if (subTabDock.view.currentSubTab === 3) return tabBtn3
+        return tabBtn4
     }
 
     // Liquid Gliding Active Indicator Pill
@@ -42,8 +45,9 @@ Rectangle {
             color: Qt.rgba(56/255, 189/255, 248/255, 0.08)
         }
 
-        // Newtonian Fluid Spring Physics for gliding between tabs
+        // Newtonian Fluid Spring Physics for gliding between tabs (instant under Reduced Motion)
         Behavior on x {
+            enabled: !subTabDock._reducedMotion
             SpringAnimation {
                 spring: 4.8
                 damping: 0.35
@@ -52,6 +56,7 @@ Rectangle {
             }
         }
         Behavior on width {
+            enabled: !subTabDock._reducedMotion
             SpringAnimation {
                 spring: 5.0
                 damping: 0.36
@@ -73,14 +78,14 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            scale: tabMouse0.pressed ? 0.93 : (tabMouse0.containsMouse ? 1.025 : 1.0)
+            scale: subTabDock._reducedMotion ? 1.0 : (tabMouse0.pressed ? 0.93 : (tabMouse0.containsMouse ? 1.025 : 1.0))
             transformOrigin: Item.Center
             Behavior on scale {
                 SpringAnimation { spring: 5.2; damping: 0.32; mass: 0.70; epsilon: 0.005 }
             }
 
             transform: Translate {
-                y: tabMouse0.containsMouse ? -1.0 : 0.0
+                y: subTabDock._reducedMotion ? 0.0 : (tabMouse0.containsMouse ? -1.0 : 0.0)
                 Behavior on y {
                     SpringAnimation { spring: 4.8; damping: 0.35; mass: 0.75; epsilon: 0.1 }
                 }
@@ -94,7 +99,7 @@ Rectangle {
                     text: "🔐"
                     font.pixelSize: subTabDock.isCompact ? 12 : 13
                     anchors.verticalCenter: parent.verticalCenter
-                    scale: (subTabDock.view.currentSubTab === 0 || tabMouse0.containsMouse) ? 1.15 : 1.0
+                    scale: subTabDock._reducedMotion ? 1.0 : ((subTabDock.view.currentSubTab === 0 || tabMouse0.containsMouse) ? 1.15 : 1.0)
                     Behavior on scale {
                         SpringAnimation { spring: 5.0; damping: 0.35; mass: 0.7; epsilon: 0.01 }
                     }
@@ -107,7 +112,7 @@ Rectangle {
                     font.weight: subTabDock.view.currentSubTab === 0 ? 600 : Font.Medium
                     color: subTabDock.view.currentSubTab === 0 ? "#F8FAFC" : (tabMouse0.containsMouse ? "#CBD5E1" : "#94A3B8")
                     elide: Text.ElideRight
-                    width: Math.min(implicitWidth, tabBtn0.width - (subTabDock.view.connectedAccountsCount > 0 ? (subTabDock.isCompact ? 36 : 44) : (subTabDock.isCompact ? 24 : 32)))
+                    width: Math.min(implicitWidth, Math.max(0, tabBtn0.width - (subTabDock.view.connectedAccountsCount > 0 ? (subTabDock.isCompact ? 36 : 44) : (subTabDock.isCompact ? 24 : 32))))
                     anchors.verticalCenter: parent.verticalCenter
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
@@ -155,14 +160,14 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            scale: tabMouse1.pressed ? 0.93 : (tabMouse1.containsMouse ? 1.025 : 1.0)
+            scale: subTabDock._reducedMotion ? 1.0 : (tabMouse1.pressed ? 0.93 : (tabMouse1.containsMouse ? 1.025 : 1.0))
             transformOrigin: Item.Center
             Behavior on scale {
                 SpringAnimation { spring: 5.2; damping: 0.32; mass: 0.70; epsilon: 0.005 }
             }
 
             transform: Translate {
-                y: tabMouse1.containsMouse ? -1.0 : 0.0
+                y: subTabDock._reducedMotion ? 0.0 : (tabMouse1.containsMouse ? -1.0 : 0.0)
                 Behavior on y {
                     SpringAnimation { spring: 4.8; damping: 0.35; mass: 0.75; epsilon: 0.1 }
                 }
@@ -176,7 +181,7 @@ Rectangle {
                     text: "🌐"
                     font.pixelSize: subTabDock.isCompact ? 12 : 13
                     anchors.verticalCenter: parent.verticalCenter
-                    scale: (subTabDock.view.currentSubTab === 1 || tabMouse1.containsMouse) ? 1.15 : 1.0
+                    scale: subTabDock._reducedMotion ? 1.0 : ((subTabDock.view.currentSubTab === 1 || tabMouse1.containsMouse) ? 1.15 : 1.0)
                     Behavior on scale {
                         SpringAnimation { spring: 5.0; damping: 0.35; mass: 0.7; epsilon: 0.01 }
                     }
@@ -189,7 +194,7 @@ Rectangle {
                     font.weight: subTabDock.view.currentSubTab === 1 ? 600 : Font.Medium
                     color: subTabDock.view.currentSubTab === 1 ? "#F8FAFC" : (tabMouse1.containsMouse ? "#CBD5E1" : "#94A3B8")
                     elide: Text.ElideRight
-                    width: Math.min(implicitWidth, tabBtn1.width - (subTabDock.view.proxyActive ? (subTabDock.isCompact ? 36 : 44) : (subTabDock.isCompact ? 24 : 32)))
+                    width: Math.min(implicitWidth, Math.max(0, tabBtn1.width - (subTabDock.view.proxyActive ? (subTabDock.isCompact ? 36 : 44) : (subTabDock.isCompact ? 24 : 32))))
                     anchors.verticalCenter: parent.verticalCenter
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
@@ -237,14 +242,14 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            scale: tabMouse2.pressed ? 0.93 : (tabMouse2.containsMouse ? 1.025 : 1.0)
+            scale: subTabDock._reducedMotion ? 1.0 : (tabMouse2.pressed ? 0.93 : (tabMouse2.containsMouse ? 1.025 : 1.0))
             transformOrigin: Item.Center
             Behavior on scale {
                 SpringAnimation { spring: 5.2; damping: 0.32; mass: 0.70; epsilon: 0.005 }
             }
 
             transform: Translate {
-                y: tabMouse2.containsMouse ? -1.0 : 0.0
+                y: subTabDock._reducedMotion ? 0.0 : (tabMouse2.containsMouse ? -1.0 : 0.0)
                 Behavior on y {
                     SpringAnimation { spring: 4.8; damping: 0.35; mass: 0.75; epsilon: 0.1 }
                 }
@@ -258,7 +263,7 @@ Rectangle {
                     text: "💾"
                     font.pixelSize: subTabDock.isCompact ? 12 : 13
                     anchors.verticalCenter: parent.verticalCenter
-                    scale: (subTabDock.view.currentSubTab === 2 || tabMouse2.containsMouse) ? 1.15 : 1.0
+                    scale: subTabDock._reducedMotion ? 1.0 : ((subTabDock.view.currentSubTab === 2 || tabMouse2.containsMouse) ? 1.15 : 1.0)
                     Behavior on scale {
                         SpringAnimation { spring: 5.0; damping: 0.35; mass: 0.7; epsilon: 0.01 }
                     }
@@ -271,7 +276,7 @@ Rectangle {
                     font.weight: subTabDock.view.currentSubTab === 2 ? 600 : Font.Medium
                     color: subTabDock.view.currentSubTab === 2 ? "#F8FAFC" : (tabMouse2.containsMouse ? "#CBD5E1" : "#94A3B8")
                     elide: Text.ElideRight
-                    width: Math.min(implicitWidth, tabBtn2.width - (subTabDock.view.storagePoolDriveCount > 0 ? (subTabDock.isCompact ? 36 : 44) : (subTabDock.isCompact ? 24 : 32)))
+                    width: Math.min(implicitWidth, Math.max(0, tabBtn2.width - (subTabDock.view.storagePoolDriveCount > 0 ? (subTabDock.isCompact ? 36 : 44) : (subTabDock.isCompact ? 24 : 32))))
                     anchors.verticalCenter: parent.verticalCenter
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
@@ -319,14 +324,14 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            scale: tabMouse3.pressed ? 0.93 : (tabMouse3.containsMouse ? 1.025 : 1.0)
+            scale: subTabDock._reducedMotion ? 1.0 : (tabMouse3.pressed ? 0.93 : (tabMouse3.containsMouse ? 1.025 : 1.0))
             transformOrigin: Item.Center
             Behavior on scale {
                 SpringAnimation { spring: 5.2; damping: 0.32; mass: 0.70; epsilon: 0.005 }
             }
 
             transform: Translate {
-                y: tabMouse3.containsMouse ? -1.0 : 0.0
+                y: subTabDock._reducedMotion ? 0.0 : (tabMouse3.containsMouse ? -1.0 : 0.0)
                 Behavior on y {
                     SpringAnimation { spring: 4.8; damping: 0.35; mass: 0.75; epsilon: 0.1 }
                 }
@@ -340,20 +345,20 @@ Rectangle {
                     text: "🧠"
                     font.pixelSize: subTabDock.isCompact ? 12 : 13
                     anchors.verticalCenter: parent.verticalCenter
-                    scale: (subTabDock.view.currentSubTab === 3 || tabMouse3.containsMouse) ? 1.15 : 1.0
+                    scale: subTabDock._reducedMotion ? 1.0 : ((subTabDock.view.currentSubTab === 3 || tabMouse3.containsMouse) ? 1.15 : 1.0)
                     Behavior on scale {
                         SpringAnimation { spring: 5.0; damping: 0.35; mass: 0.7; epsilon: 0.01 }
                     }
                 }
 
                 Text {
-                    text: subTabDock.isCompact ? subTabDock.view.tr("tab_settings_ai_short", "AI Engine") : subTabDock.view.tr("tab_settings_ai", "AI & Recognition")
+                    text: subTabDock.isUltraCompact ? subTabDock.view.tr("tab_settings_ai_tiny", "AI") : (subTabDock.isCompact ? subTabDock.view.tr("tab_settings_ai_short", "AI Engine") : subTabDock.view.tr("tab_settings_ai", "AI & Recognition"))
                     font.family: "Segoe UI, Inter, sans-serif"
                     font.pixelSize: subTabDock.isCompact ? 11 : 12
                     font.weight: subTabDock.view.currentSubTab === 3 ? 600 : Font.Medium
                     color: subTabDock.view.currentSubTab === 3 ? "#F8FAFC" : (tabMouse3.containsMouse ? "#CBD5E1" : "#94A3B8")
                     elide: Text.ElideRight
-                    width: Math.min(implicitWidth, tabBtn3.width - (subTabDock.view.aiModelsReady ? (subTabDock.isCompact ? 32 : 38) : (subTabDock.isCompact ? 24 : 32)))
+                    width: Math.min(implicitWidth, Math.max(0, tabBtn3.width - (subTabDock.view.aiModelsReady ? (subTabDock.isCompact ? 32 : 38) : (subTabDock.isCompact ? 24 : 32))))
                     anchors.verticalCenter: parent.verticalCenter
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
@@ -392,6 +397,64 @@ Rectangle {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: subTabDock.view.currentSubTab = 3
+            }
+        }
+
+        // Tab 4: Accessibility
+        Item {
+            id: tabBtn4
+            objectName: "settingsAccessibilityTabBtn"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            scale: subTabDock._reducedMotion ? 1.0 : (tabMouse4.pressed ? 0.93 : (tabMouse4.containsMouse ? 1.025 : 1.0))
+            transformOrigin: Item.Center
+            Behavior on scale {
+                SpringAnimation { spring: 5.2; damping: 0.32; mass: 0.70; epsilon: 0.005 }
+            }
+
+            transform: Translate {
+                y: subTabDock._reducedMotion ? 0.0 : (tabMouse4.containsMouse ? -1.0 : 0.0)
+                Behavior on y {
+                    SpringAnimation { spring: 4.8; damping: 0.35; mass: 0.75; epsilon: 0.1 }
+                }
+            }
+
+            Row {
+                anchors.centerIn: parent
+                spacing: subTabDock.isCompact ? 4 : 5
+
+                Text {
+                    text: "♿"
+                    font.pixelSize: subTabDock.isCompact ? 12 : 13
+                    anchors.verticalCenter: parent.verticalCenter
+                    scale: subTabDock._reducedMotion ? 1.0 : ((subTabDock.view.currentSubTab === 4 || tabMouse4.containsMouse) ? 1.15 : 1.0)
+                    Behavior on scale {
+                        SpringAnimation { spring: 5.0; damping: 0.35; mass: 0.7; epsilon: 0.01 }
+                    }
+                }
+
+                Text {
+                    text: subTabDock.isUltraCompact
+                        ? subTabDock.view.tr("tab_settings_accessibility_tiny", "Access.")
+                        : subTabDock.view.tr("tab_settings_accessibility", "Accessibility")
+                    font.family: "Segoe UI, Inter, sans-serif"
+                    font.pixelSize: subTabDock.isCompact ? 11 : 12
+                    font.weight: subTabDock.view.currentSubTab === 4 ? 600 : Font.Medium
+                    color: subTabDock.view.currentSubTab === 4 ? "#F8FAFC" : (tabMouse4.containsMouse ? "#CBD5E1" : "#94A3B8")
+                    elide: Text.ElideRight
+                    width: Math.min(implicitWidth, Math.max(0, tabBtn4.width - (subTabDock.isCompact ? 24 : 32)))
+                    anchors.verticalCenter: parent.verticalCenter
+                    Behavior on color { ColorAnimation { duration: 150 } }
+                }
+            }
+
+            MouseArea {
+                id: tabMouse4
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: subTabDock.view.currentSubTab = 4
             }
         }
     }

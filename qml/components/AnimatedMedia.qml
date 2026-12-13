@@ -12,6 +12,10 @@ Item {
     property string path: ""
     property var tools: null
     property bool playing: true
+    property bool userOverridePlay: false
+    readonly property bool _noAutoplay: (typeof appBridge !== "undefined" && appBridge && appBridge.disableAutoplayMedia !== undefined)
+        ? appBridge.disableAutoplayMedia : false
+    readonly property bool effectivePlaying: am.playing && (!am._noAutoplay || am.userOverridePlay)
     property real speed: 1.0
     property int fillMode: Image.PreserveAspectFit
 
@@ -69,6 +73,7 @@ Item {
         frames = 0
         durations = []
         frame = 0
+        userOverridePlay = false
         // Work out the type from the new path here: the movieType binding can still hold the
         // previous file's value while this change handler runs.
         var e = _cleanExt(path)
@@ -93,7 +98,7 @@ Item {
         source: (am.movieType && am.path) ? am.fileUrl(am.path) : ""
         fillMode: am.fillMode
         playing: am.movieType && am.path !== ""
-        paused: !am.playing
+        paused: !am.effectivePlaying
         speed: am.speed
         cache: true
         asynchronous: true
@@ -115,7 +120,7 @@ Item {
     }
 
     Timer {
-        running: am.framesMode && am.playing && am.frames > 1
+        running: am.framesMode && am.effectivePlaying && am.frames > 1
         repeat: true
         interval: Math.max(16, Math.round(((am.durations && am.durations.length > am.frame) ? am.durations[am.frame] : 100) / Math.max(0.1, am.speed)))
         onTriggered: am.frame = (am.frame + 1) % am.frames

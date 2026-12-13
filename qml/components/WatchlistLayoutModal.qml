@@ -322,13 +322,14 @@ Item {
 
     Keys.onEscapePressed: root.close()
 
-    // Backdrop with smooth fade
+    // Backdrop with smooth fade (instant when Disable All Animations is ON)
     Rectangle {
         id: backdrop
+        readonly property bool _noAnim: (typeof appBridge !== "undefined" && appBridge && appBridge.disableAllAnimations) ? true : false
         anchors.fill: parent
         color: "#AA04060A"
         opacity: root.isOpen ? 1.0 : 0.0
-        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: backdrop._noAnim ? 0 : 180; easing.type: Easing.OutCubic } }
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
@@ -336,7 +337,7 @@ Item {
         }
     }
 
-    // Modal card with Newtonian spring entrance
+    // Modal card with Newtonian spring entrance (instant when Disable All Animations is ON)
     Rectangle {
         id: cardRect
         anchors.centerIn: parent
@@ -348,12 +349,13 @@ Item {
         border.color: root.optOnlineAction === "full_redownload" ? "#7F1D1D" : "#1F3B37"
         border.width: 1
         opacity: root.isOpen ? 1.0 : 0.0
-        scale: root.isOpen ? 1.0 : 0.92
+        scale: backdrop._noAnim ? 1.0 : (root.isOpen ? 1.0 : 0.92)
         transformOrigin: Item.Center
 
-        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        Behavior on border.color { ColorAnimation { duration: 160 } }
+        Behavior on opacity { NumberAnimation { duration: backdrop._noAnim ? 0 : 160; easing.type: Easing.OutCubic } }
+        Behavior on border.color { ColorAnimation { duration: backdrop._noAnim ? 0 : 160 } }
         Behavior on scale {
+            enabled: !backdrop._noAnim
             SpringAnimation { spring: 4.0; damping: 0.36; mass: 0.85; epsilon: 0.004 }
         }
 

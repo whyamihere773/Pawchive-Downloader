@@ -46,13 +46,35 @@ function stepWheelMomentum(flickItem, delta, maxMomentum) {
     return flickItem._wheelMomentum
 }
 
-function applyWheelFlick(flickItem, delta) {
+function applyWheelStep(flickItem, delta, stepPx, speedMult) {
     if (!flickItem || delta === 0) return false
+    var minY = flickItem.originY || 0
+    var maxY = minY + Math.max(0, (flickItem.contentHeight || 0) - (flickItem.height || 0))
+    if (maxY - minY <= 0.5) return false
+
+    if (flickItem.flicking && typeof flickItem.cancelFlick === "function") {
+        flickItem.cancelFlick()
+    }
+    flickItem._scrollStreak = 0
+    flickItem._wheelMomentum = 1.0
+
+    var mult = (typeof speedMult === "number" && speedMult > 0) ? speedMult : 1.0
+    var step = (delta / 120.0) * (stepPx || 96) * mult
+    flickItem.contentY = Math.max(minY, Math.min(maxY, flickItem.contentY - step))
+    return true
+}
+
+function applyWheelFlick(flickItem, delta, smoothEnabled, speedMult, stepPx) {
+    if (!flickItem || delta === 0) return false
+    var mult = (typeof speedMult === "number" && speedMult > 0) ? speedMult : 1.0
+    if (smoothEnabled === false) {
+        return applyWheelStep(flickItem, delta, stepPx, mult)
+    }
     var maxY = Math.max(0, (flickItem.contentHeight || 0) - (flickItem.height || 0))
     if (maxY <= 0.5) return false
 
     var momentum = stepWheelMomentum(flickItem, delta, 3.0)
-    var notchV = (delta / 120.0) * (1100 * momentum)
+    var notchV = (delta / 120.0) * (1100 * momentum * mult)
 
     // In Qt Flickable, flick(0, v) drives verticalVelocity toward -v (d(contentY)/dt = -v).
     var curFlickV = flickItem.flicking ? -flickItem.verticalVelocity : 0
@@ -62,7 +84,7 @@ function applyWheelFlick(flickItem, delta) {
         var carryFactor = streak > 0 ? Math.min(0.48, 0.30 + Math.sqrt(streak) * 0.06) : 0.30
         targetV = curFlickV * carryFactor + notchV
     }
-    var cap = flickItem.maximumFlickVelocity || 5000
+    var cap = (flickItem.maximumFlickVelocity || 5000) * Math.max(1.0, mult)
     targetV = Math.max(-cap, Math.min(cap, targetV))
     flickItem.flick(0, targetV)
     return true

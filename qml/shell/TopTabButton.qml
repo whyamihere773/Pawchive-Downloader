@@ -17,6 +17,7 @@ Rectangle {
 
     readonly property bool tabPermitted: alwaysPermitted || (!window.tabsVaulted && (tabKey === "" || !window.isTabDisabled(tabKey)))
     readonly property bool isActive: window.currentTab === tabIdx
+    readonly property bool _noAnim: (typeof appBridge !== "undefined" && appBridge && (appBridge.reducedMotion || appBridge.disableAllAnimations)) ? true : false
 
     visible: alwaysPermitted ? true : (width > 0.5)
     clip: !alwaysPermitted
@@ -28,7 +29,7 @@ Rectangle {
     border.color: isActive ? activeBorderColor : "transparent"
     border.width: 1
 
-    scale: tabMouse.pressed ? 0.94 : (tabMouse.containsMouse ? 1.035 : (tabPermitted ? 1.0 : 0.8))
+    scale: _noAnim ? 1.0 : (tabMouse.pressed ? 0.94 : (tabMouse.containsMouse ? 1.035 : (tabPermitted ? 1.0 : 0.8)))
     transformOrigin: Item.Center
 
     Behavior on width {

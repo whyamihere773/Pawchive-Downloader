@@ -55,6 +55,8 @@ def _provider(e) -> str:
     dom = (getattr(e, "domain", "") or "").lower()
     if "cum.st" in dom or "cumst" in dom:
         return "cumst"
+    if "coomerfans" in dom:
+        return "coomerfans"
     if "coomer" in dom:
         return "coomer"
     if "kemono" in dom:
@@ -81,31 +83,44 @@ class WatchlistModel(QAbstractListModel):
     IsFavoriteRole   = Qt.UserRole + 15
     ProviderRole     = Qt.UserRole + 16
     IsOnDiskRole     = Qt.UserRole + 17
+    UsernameRole         = Qt.UserRole + 18
+    AvatarPathRole       = Qt.UserRole + 19
+    SocialLinksRole      = Qt.UserRole + 20
+    ActorsRole           = Qt.UserRole + 21
+    SecondarySourcesRole = Qt.UserRole + 22
+    ProfileNotesRole     = Qt.UserRole + 23
 
     # Above this many creators the list is filtered and sorted in the background
     BACKGROUND_REBUILD_AT = 20000
 
     _ROLE_GETTERS = {
-        UrlRole:          lambda e: e.url,
-        CreatorNameRole:  lambda e: e.creator_name,
-        ServiceRole:      lambda e: e.service,
-        DomainRole:       lambda e: e.domain,
-        UserIdRole:       lambda e: e.user_id,
-        LastPostDateRole: lambda e: e.last_post_date,
-        LastPostIdRole:   lambda e: e.last_post_id,
-        AddedAtRole:      lambda e: e.added_at,
-        AutoCheckRole:    lambda e: e.auto_check,
-        NewPostCountRole: lambda e: e.new_post_count,
-        DownloadDirRole:  lambda e: e.download_dir,
-        DownloadDirsRole: _download_dirs,
-        IgnoredCountRole: lambda e: len(getattr(e, "ignored_post_ids", None) or []),
-        CachedPostsRole:  _posts_for_qml,
-        IsFavoriteRole:   lambda e: bool(getattr(e, "is_favorite", False)),
-        ProviderRole:     _provider,
-        Qt.DisplayRole:   lambda e: e.creator_name,
+        UrlRole:              lambda e: e.url,
+        CreatorNameRole:      lambda e: e.creator_name,
+        ServiceRole:          lambda e: e.service,
+        DomainRole:           lambda e: e.domain,
+        UserIdRole:           lambda e: e.user_id,
+        LastPostDateRole:     lambda e: e.last_post_date,
+        LastPostIdRole:       lambda e: e.last_post_id,
+        AddedAtRole:          lambda e: e.added_at,
+        AutoCheckRole:        lambda e: e.auto_check,
+        NewPostCountRole:     lambda e: e.new_post_count,
+        DownloadDirRole:      lambda e: e.download_dir,
+        DownloadDirsRole:     _download_dirs,
+        IgnoredCountRole:     lambda e: len(getattr(e, "ignored_post_ids", None) or []),
+        CachedPostsRole:      _posts_for_qml,
+        IsFavoriteRole:       lambda e: bool(getattr(e, "is_favorite", False)),
+        ProviderRole:         _provider,
+        UsernameRole:         lambda e: str(getattr(e, "username", "") or ""),
+        AvatarPathRole:       lambda e: str(getattr(e, "avatar_path", "") or ""),
+        SocialLinksRole:      lambda e: list(getattr(e, "social_links", None) or []),
+        ActorsRole:           lambda e: list(getattr(e, "actors", None) or []),
+        SecondarySourcesRole: lambda e: list(getattr(e, "secondary_sources", None) or []),
+        ProfileNotesRole:     lambda e: str(getattr(e, "profile_notes", "") or ""),
+        Qt.DisplayRole:       lambda e: e.creator_name,
     }
 
     countChanged = Signal()
+    actorFilterChanged = Signal()
     _refreshRequested = Signal()
     _flushRequested = Signal()
     _rebuilt = Signal(int, object)
@@ -123,6 +138,7 @@ class WatchlistModel(QAbstractListModel):
         self._manager = watchlist_manager
         self._search_text: str = ""
         self._service_filter: str = "all"
+        self._actor_filter: str = ""
         self._display_entries = []
         self._row_of = {}                    # id(entry) -> row
         self._n_of = {}                      # id(entry) -> new post count when last counted
@@ -151,8 +167,8 @@ class WatchlistModel(QAbstractListModel):
         base_dir = self._get_base_dir()
         if lock is not None:
             with lock:
-                return list(self._manager.entries), self._search_text, self._service_filter, base_dir
-        return list(self._manager.entries), self._search_text, self._service_filter, base_dir
+                return list(self._manager.entries), self._search_text, self._service_filter, base_dir, self._actor_filter
+        return list(self._manager.entries), self._search_text, self._service_filter, base_dir, self._actor_filter
 
     @staticmethod
     def _is_entry_on_disk(e, base_dir: str = "", existing_subdirs: Optional[set] = None, dir_cache: Optional[dict] = None) -> bool:
@@ -207,9 +223,14 @@ class WatchlistModel(QAbstractListModel):
         3. Creators with new_post_count > 0 at the top, sorted alphabetically by creator name.
         4. Remaining creators below, sorted alphabetically by creator name.
         """
-        entries, search_text, service_filter, base_dir = snapshot
+        if len(snapshot) >= 5:
+            entries, search_text, service_filter, base_dir, actor_filter = snapshot
+        else:
+            entries, search_text, service_filter, base_dir = snapshot
+            actor_filter = ""
         st = (search_text or "").strip().lower()
         sf = (service_filter or "all").strip().lower()
+        af = (actor_filter or "").strip().lower()
         filter_disk = sf in ("synced", "on_disk", "ondisk")
         updated = new_posts = on_disk_total = 0
         n_of = {}
@@ -247,7 +268,13 @@ class WatchlistModel(QAbstractListModel):
             uid = str(raw_uid) if (raw_uid is not None and not hasattr(raw_uid, "_mock_return_value")) else ("" if hasattr(raw_uid, "_mock_return_value") else str(raw_uid))
             name_lower = name.lower()
             uid_lower = uid.lower()
-            if st and st not in name_lower and st not in uid_lower:
+            raw_u = getattr(e, "username", "")
+            user_lower = str(raw_u).lower() if (raw_u and not hasattr(raw_u, "_mock_return_value")) else ""
+            raw_actors = getattr(e, "actors", None)
+            actors_list = [str(a).strip().lower() for a in raw_actors if a] if isinstance(raw_actors, list) else []
+            if af and af not in actors_list:
+                continue
+            if st and st not in name_lower and st not in uid_lower and st not in user_lower and not any(st in a for a in actors_list):
                 continue
             if sf == "updates":
                 if n <= 0:
@@ -299,6 +326,19 @@ class WatchlistModel(QAbstractListModel):
         self._search_text = search_text or ""
         self._service_filter = (service_filter or "all").lower()
         self.refresh()
+
+    @Property(str, notify=actorFilterChanged)
+    def actorFilter(self) -> str:
+        return self._actor_filter
+
+    @Slot(str)
+    def setActorFilter(self, actor_name: str):
+        """Filter watchlist to creators featuring `actor_name` (empty string clears filter)."""
+        clean = (actor_name or "").strip()
+        if clean != self._actor_filter:
+            self._actor_filter = clean
+            self.actorFilterChanged.emit()
+            self.refresh()
 
     @Property(int, notify=countChanged)
     def count(self) -> int:
@@ -369,6 +409,12 @@ class WatchlistModel(QAbstractListModel):
                 "isFavorite": bool(getattr(e, "is_favorite", False)),
                 "provider": _provider(e),
                 "isOnDisk": bool(self._on_disk_of.get(id(e), False) if id(e) in self._on_disk_of else self._is_entry_on_disk(e, self._get_base_dir())),
+                "username": str(getattr(e, "username", "") or ""),
+                "avatarPath": str(getattr(e, "avatar_path", "") or ""),
+                "socialLinks": list(getattr(e, "social_links", None) or []),
+                "actors": list(getattr(e, "actors", None) or []),
+                "secondarySources": list(getattr(e, "secondary_sources", None) or []),
+                "profileNotes": str(getattr(e, "profile_notes", "") or ""),
             }
         return {}
 
@@ -421,9 +467,15 @@ class WatchlistModel(QAbstractListModel):
             self.IgnoredCountRole: b"ignoredCount",
             self.CachedPostsRole:  b"cachedNewPosts",
             self.IsFavoriteRole:   b"isFavorite",
-            self.ProviderRole:     b"provider",
-            self.IsOnDiskRole:     b"isOnDisk",
-            Qt.DisplayRole:        b"display",
+            self.ProviderRole:         b"provider",
+            self.IsOnDiskRole:         b"isOnDisk",
+            self.UsernameRole:         b"username",
+            self.AvatarPathRole:       b"avatarPath",
+            self.SocialLinksRole:      b"socialLinks",
+            self.ActorsRole:           b"actors",
+            self.SecondarySourcesRole: b"secondarySources",
+            self.ProfileNotesRole:     b"profileNotes",
+            Qt.DisplayRole:            b"display",
         }
 
     # ── Refresh helpers ────────────────────────────────────────────────────────

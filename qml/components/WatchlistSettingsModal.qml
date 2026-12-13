@@ -18,6 +18,8 @@ Item {
     property string downloadDir: ""
     property string resolvedPreview: ""
     property bool pickedAsLeaf: false
+    property bool useExactFolder: false
+    property string rawPickedDir: ""
     property string lastBrowsedResolved: ""
     property bool autoCheck: false
     property string lastPostDate: ""
@@ -42,6 +44,7 @@ Item {
     property bool optScanContentImages: true
     property bool optCompressWebp: false
     property bool optSubfolderPerPost: true
+    property bool optCreateCreatorFolder: true
     property bool optDatePrefix: true
     property bool optSavePostMetadata: false
     property bool optSavePostLinks: false
@@ -50,8 +53,17 @@ Item {
     property bool optTagFolderMode: false
     property bool optSeparateByKnown: false
 
+    // Creator profile, fallback sources & actors (Issue #58)
+    property string username: ""
+    property string avatarPath: ""
+    property var socialLinks: []
+    property var actorsList: []
+    property var secondarySources: []
+    property string profileNotes: ""
+
     signal settingsSaved(string message)
     signal redownloadRequested(string uid, string svc)
+    signal adoptLegacyRequested(string uid, string svc, string cname)
 
     function open(uid, svc) {
         if (!root.bridge) return
@@ -64,6 +76,8 @@ Item {
         folderField.text = root.downloadDir
         root.resolvedPreview = String(s.resolvedDir || "")
         root.pickedAsLeaf = false
+        root.useExactFolder = Boolean(s.useExactFolder)
+        root.rawPickedDir = root.downloadDir
         root.lastBrowsedResolved = ""
         root.autoCheck = Boolean(s.autoCheck)
         root.lastPostDate = String(s.lastPostDate || "")
@@ -88,6 +102,7 @@ Item {
         root.optScanContentImages = o.scan_content_images === undefined ? true : Boolean(o.scan_content_images)
         root.optCompressWebp = Boolean(o.compress_to_webp)
         root.optSubfolderPerPost = o.subfolder_per_post === undefined ? true : Boolean(o.subfolder_per_post)
+        root.optCreateCreatorFolder = o.create_creator_folder === undefined ? true : Boolean(o.create_creator_folder)
         root.optDatePrefix = o.date_prefix === undefined ? true : Boolean(o.date_prefix)
         root.optSavePostMetadata = Boolean(o.save_post_metadata)
         root.optSavePostLinks = Boolean(o.save_post_links)
@@ -95,6 +110,12 @@ Item {
         root.optMangaMode = Boolean(o.manga_mode)
         root.optTagFolderMode = Boolean(o.tag_folder_mode)
         root.optSeparateByKnown = Boolean(o.separate_by_known)
+        root.username = String(s.username || "")
+        root.avatarPath = String(s.avatarPath || "")
+        root.socialLinks = Array.isArray(s.socialLinks) ? s.socialLinks.slice() : []
+        root.actorsList = Array.isArray(s.actors) ? s.actors.slice() : []
+        root.secondarySources = Array.isArray(s.secondarySources) ? s.secondarySources.slice() : []
+        root.profileNotes = String(s.profileNotes || "")
         root.visible = true
     }
 
@@ -108,7 +129,8 @@ Item {
             root.targetUserId,
             root.targetService,
             root.downloadDir,
-            root.pickedAsLeaf
+            root.pickedAsLeaf,
+            root.useExactFolder
         )
     }
 
@@ -130,6 +152,7 @@ Item {
         opts.scan_content_images = root.optScanContentImages
         opts.compress_to_webp = root.optCompressWebp
         opts.subfolder_per_post = root.optSubfolderPerPost
+        opts.create_creator_folder = root.optCreateCreatorFolder
         opts.date_prefix = root.optDatePrefix
         opts.save_post_metadata = root.optSavePostMetadata
         opts.save_post_links = root.optSavePostLinks
@@ -144,9 +167,16 @@ Item {
             lastPostDate: root.lastPostDate,
             downloadDir: root.downloadDir,
             pickedAsLeaf: root.pickedAsLeaf,
+            useExactFolder: root.useExactFolder,
             useCustomSettings: root.useCustomSettings,
             options: opts,
-            promptMoveIfNeeded: true
+            promptMoveIfNeeded: true,
+            username: root.username,
+            avatarPath: root.avatarPath,
+            socialLinks: root.socialLinks,
+            actors: root.actorsList,
+            secondarySources: root.secondarySources,
+            profileNotes: root.profileNotes
         }
     }
 
@@ -306,6 +336,7 @@ Item {
                                     placeholderText: "Leave empty to use Global Downloader folder"
                                     onTextEdited: {
                                         root.downloadDir = text
+                                        root.rawPickedDir = text
                                         if (text !== root.lastBrowsedResolved) {
                                             root.pickedAsLeaf = false
                                         }
@@ -323,12 +354,14 @@ Item {
                                         var res = root.bridge.browseFolderForWatchlistSettings(
                                             root.targetUserId,
                                             root.targetService,
-                                            root.downloadDir
+                                            root.downloadDir,
+                                            root.useExactFolder
                                         )
                                         if (res && res.resolved) {
                                             root.pickedAsLeaf = Boolean(res.isLeaf)
+                                            root.rawPickedDir = String(res.picked || res.resolved)
                                             root.lastBrowsedResolved = String(res.resolved)
-                                            root.downloadDir = String(res.resolved)
+                                            root.downloadDir = root.useExactFolder ? root.rawPickedDir : String(res.resolved)
                                             folderField.text = root.downloadDir
                                             root.resolvedPreview = String(res.resolved)
                                         }
@@ -344,9 +377,29 @@ Item {
                                         root.downloadDir = ""
                                         folderField.text = ""
                                         root.pickedAsLeaf = false
+                                        root.useExactFolder = false
+                                        root.rawPickedDir = ""
                                         root.lastBrowsedResolved = ""
                                         root.updateFolderPreview()
                                     }
+                                }
+                            }
+
+                            StyledCheckBox {
+                                id: exactFolderCheck
+                                objectName: "watchlistExactFolderCheck"
+                                Layout.fillWidth: true
+                                visible: root.downloadDir.trim() !== ""
+                                checked: root.useExactFolder
+                                text: "Use this exact folder (don't append \"Artist [service]\" subfolder)"
+                                tooltip: "Download posts and year/date folders directly inside this exact folder instead of automatically creating a nested \"Artist [service]\" subfolder."
+                                onToggled: {
+                                    root.useExactFolder = checked
+                                    if (checked && root.rawPickedDir && root.rawPickedDir !== root.downloadDir) {
+                                        root.downloadDir = root.rawPickedDir
+                                        folderField.text = root.rawPickedDir
+                                    }
+                                    root.updateFolderPreview()
                                 }
                             }
 
@@ -419,6 +472,11 @@ Item {
                                 }
                             }
                         }
+                    }
+
+                    // 2b. Creator Profile, Fallback Sources, Social Links & Actors (Issue #58)
+                    WatchlistProfileSourcesSection {
+                        modal: root
                     }
 
                     // 3. Per-Creator Download & Filter Settings section

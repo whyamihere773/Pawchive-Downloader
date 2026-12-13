@@ -57,11 +57,17 @@ SmoothFlickable {
                 var targetY = Math.max(0, Math.min(maxScroll, itemTop - Math.max(24, (root.height - target.height) * 0.42)))
                 root.cancelFlick()
                 scrollToFallbackThumbAnim.stop()
-                scrollToFallbackThumbAnim.from = root.contentY
-                scrollToFallbackThumbAnim.to = targetY
-                scrollToFallbackThumbAnim.start()
+                if (root.bridge && (root.bridge.smoothScrollingEnabled === false || root.bridge.reducedMotion || root.bridge.disableAllAnimations)) {
+                    root.contentY = targetY
+                } else {
+                    scrollToFallbackThumbAnim.from = root.contentY
+                    scrollToFallbackThumbAnim.to = targetY
+                    scrollToFallbackThumbAnim.start()
+                }
             }
-            fallbackThumbGlowAnim.restart()
+            if (!(root.bridge && root.bridge.disableAllAnimations)) {
+                fallbackThumbGlowAnim.restart()
+            }
         }
     }
 
@@ -81,6 +87,14 @@ SmoothFlickable {
     }
 
     onCurrentSubTabChanged: {
+        if (root.bridge && root.bridge.disableAllAnimations) {
+            root.bridge.syncDisabledAnimations()
+        }
+        if (root.bridge && (root.bridge.reducedMotion || root.bridge.disableAllAnimations)) {
+            tabEntranceOffsetY = 0.0
+            tabEntranceOpacity = 1.0
+            return
+        }
         tabEntranceOffsetY = 14.0
         tabEntranceOpacity = 0.45
         tabEntranceTimer.restart()

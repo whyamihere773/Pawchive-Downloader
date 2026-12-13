@@ -58,6 +58,8 @@ Item {
         keyNavigationEnabled: true
         currentIndex: -1
         highlightFollowsCurrentItem: false
+        readonly property bool _noAnim: (typeof appBridge !== "undefined" && appBridge && appBridge.disableAllAnimations) ? true : false
+        onCountChanged: if (_noAnim && typeof appBridge !== "undefined" && appBridge) Qt.callLater(appBridge.syncDisabledAnimations)
         onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
         Keys.onPressed: (event) => listContainer.view.handleBrowserKey(explorerListView, event)
         // Clicking empty space clears the selection (like File Explorer). Cards take their own
@@ -66,7 +68,11 @@ Item {
             acceptedButtons: Qt.LeftButton
             onTapped: { listContainer.view.clearSelection(); listContainer.view.focusBrowser() }
         }
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: ScrollBar {
+            readonly property bool _always: (typeof appBridge !== "undefined" && appBridge && appBridge.alwaysShowScrollbars) ? true : false
+            policy: _always ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+            active: _always || explorerListView.moving || explorerListView.flicking
+        }
         property Transition flowIn: Transition { id: listFlowIn
         SequentialAnimation {
             PropertyAction { property: "opacity"; value: 0 }
@@ -77,7 +83,7 @@ Item {
             }
         }
     }
-        populate: listContainer.view.animatePopulate ? flowIn : null
+        populate: (!(typeof appBridge !== "undefined" && appBridge && (appBridge.reducedMotion || appBridge.disableAllAnimations)) && listContainer.view.animatePopulate) ? flowIn : null
         WheelHandler {
             acceptedModifiers: Qt.NoModifier
             onWheel: (event) => listContainer.view.wheelScroll(explorerListView, listScrollAnim, event, 34, 3)
@@ -94,13 +100,14 @@ Item {
 
         delegate: Rectangle {
             id: listRow
+            Component.onCompleted: if (explorerListView._noAnim && typeof appBridge !== "undefined" && appBridge) appBridge.syncDisabledAnimationsFor(listRow)
             readonly property var info: { listContainer.view.statsRev; var st = modelData.is_dir ? listContainer.view.folderStats[modelData.path] : undefined; return st ? listContainer.view.withFolderStats(modelData, st) : modelData }   // folder sizes update in place
             readonly property bool isSel: listContainer.view.selectedPaths[modelData.path] === true
             readonly property bool isKeyFocus: listContainer.view.keyboardNav && ListView.isCurrentItem && explorerListView.activeFocus
             readonly property bool spacer: !!modelData.is_header || !!modelData.is_filler
             readonly property bool dropHover: listFolderDrop.containsDrag
             transform: Translate {
-                x: listRowMouse.containsMouse ? 3 : 0
+                x: (!explorerListView._noAnim && listRowMouse.containsMouse) ? 3 : 0
                 Behavior on x { SpringAnimation { spring: 4.2; damping: 0.34; mass: 1.0; epsilon: 0.001 } }
             }
             width: explorerListView.width

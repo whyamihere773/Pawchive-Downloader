@@ -47,6 +47,15 @@ Rectangle {
     Connections {
         target: consoleContainer.window
         function onShowConsoleChanged() {
+            if (appBridge && appBridge.disableAllAnimations) {
+                consoleOpenAnim.stop()
+                consoleCloseAnim.stop()
+                var on = consoleContainer.window.showConsole
+                consoleContainer.widthProgress = on ? 1 : 0
+                consoleContainer.opacity = on ? 1 : 0
+                consoleContainer.slideX = on ? 0 : 35
+                return
+            }
             if (consoleContainer.window.showConsole) { consoleCloseAnim.stop(); consoleOpenAnim.restart() }
             else { consoleOpenAnim.stop(); consoleCloseAnim.restart() }
         }

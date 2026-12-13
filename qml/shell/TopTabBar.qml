@@ -6,6 +6,7 @@ import QtQuick.Layouts
 Rectangle {
     id: topTabBar
     required property var window
+    readonly property bool _noAnim: (typeof appBridge !== "undefined" && appBridge && appBridge.disableAllAnimations) ? true : false
     function ensureIndexVisible(tabIndex) { tabsFlickable.ensureIndexVisible(tabIndex) }
     Layout.fillWidth: true
     height: 38
@@ -33,7 +34,12 @@ WheelHandler {
     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
     onWheel: function(event) {
         var delta = event.angleDelta.y || event.angleDelta.x
-        tabsFlickable.flick(delta * 10, 0)
+        if (topTabBar._noAnim) {
+            var maxContentX = Math.max(0, tabsFlickable.contentWidth - tabsFlickable.width)
+            tabsFlickable.contentX = Math.max(0, Math.min(maxContentX, tabsFlickable.contentX - (delta / 120.0) * 120))
+        } else {
+            tabsFlickable.flick(delta * 10, 0)
+        }
     }
 }
 
@@ -41,7 +47,7 @@ NumberAnimation {
     id: tabsScrollAnim
     target: tabsFlickable
     property: "contentX"
-    duration: 220
+    duration: topTabBar._noAnim ? 0 : 220
     easing.type: Easing.OutCubic
 }
 
@@ -49,6 +55,10 @@ function scrollBy(delta) {
     tabsScrollAnim.stop()
     var maxContentX = Math.max(0, contentWidth - width)
     var targetX = Math.max(0, Math.min(maxContentX, contentX + delta))
+    if (topTabBar._noAnim) {
+        contentX = targetX
+        return
+    }
     tabsScrollAnim.to = targetX
     tabsScrollAnim.start()
 }
@@ -339,7 +349,7 @@ Row {
             border.color: "#38BDF8"
             border.width: 1
 
-            scale: upMouse.pressed ? 0.94 : (upMouse.containsMouse ? 1.05 : 1.0)
+            scale: topTabBar._noAnim ? 1.0 : (upMouse.pressed ? 0.94 : (upMouse.containsMouse ? 1.05 : 1.0))
             transformOrigin: Item.Center
 
             Behavior on scale { NumberAnimation { duration: 160 } }
@@ -380,7 +390,7 @@ Row {
             border.color: tutMouse.containsMouse ? "#38BDF8" : "#242A38"
             border.width: 1
 
-            scale: tutMouse.pressed ? 0.94 : (tutMouse.containsMouse ? 1.04 : 1.0)
+            scale: topTabBar._noAnim ? 1.0 : (tutMouse.pressed ? 0.94 : (tutMouse.containsMouse ? 1.04 : 1.0))
             transformOrigin: Item.Center
 
             Behavior on scale { NumberAnimation { duration: 160 } }
@@ -528,7 +538,7 @@ Row {
             border.color: (appBridge && appBridge.privacyModeActive) ? "#38BDF8" : (privacyBtnMouse.containsMouse ? "#38455E" : "#242A38")
             border.width: 1
 
-            scale: privacyBtnMouse.pressed ? 0.90 : (privacyBtnMouse.containsMouse ? 1.08 : 1.0)
+            scale: topTabBar._noAnim ? 1.0 : (privacyBtnMouse.pressed ? 0.90 : (privacyBtnMouse.containsMouse ? 1.08 : 1.0))
             transformOrigin: Item.Center
 
             Behavior on scale {
@@ -572,7 +582,7 @@ Row {
             border.color: topTabBar.window.showConsole ? "#38BDF8" : "#242A38"
             border.width: 1
 
-            scale: consoleBtnMouse.pressed ? 0.90 : (consoleBtnMouse.containsMouse ? 1.10 : 1.0)
+            scale: topTabBar._noAnim ? 1.0 : (consoleBtnMouse.pressed ? 0.90 : (consoleBtnMouse.containsMouse ? 1.10 : 1.0))
             transformOrigin: Item.Center
 
             Behavior on scale {

@@ -12,13 +12,26 @@ Rectangle {
     property color customBorderColor: "transparent"
     property int customBorderWidth: 0
 
+    readonly property bool _reducedMotion: (typeof appBridge !== "undefined" && appBridge && (appBridge.reducedMotion || appBridge.disableAllAnimations))
+        ? true : false
+    readonly property bool _highContrast: (typeof appBridge !== "undefined" && appBridge && appBridge.highContrastMode !== undefined)
+        ? appBridge.highContrastMode : false
+    readonly property real _fontScale: (typeof appBridge !== "undefined" && appBridge && appBridge.fontScale !== undefined)
+        ? appBridge.fontScale : 1.0
+
     default property alias content: contentContainer.data
 
-    color: (cardHover.hovered && root.interactive) ? "#1B1F2A" : "#181B22"
-    border.color: (customBorderColor !== "transparent" && customBorderColor != "") ? customBorderColor : ((cardHover.hovered && root.interactive) ? "#38BDF8" : "#282E3D")
-    border.width: (customBorderWidth > 0) ? customBorderWidth : 1
+    color: (cardHover.hovered && root.interactive)
+        ? (_highContrast ? "#1E2534" : "#1B1F2A")
+        : (_highContrast ? "#171C28" : "#181B22")
+    border.color: (customBorderColor !== "transparent" && customBorderColor != "")
+        ? customBorderColor
+        : ((cardHover.hovered && root.interactive)
+            ? (_highContrast ? "#60A5FA" : "#38BDF8")
+            : (_highContrast ? "#52627A" : "#282E3D"))
+    border.width: (customBorderWidth > 0) ? customBorderWidth : (_highContrast ? 1.5 : 1)
     radius: 10
-    opacity: root.entranceOpacity
+    opacity: _reducedMotion ? 1.0 : root.entranceOpacity
 
     width: parent ? parent.width : implicitWidth
     implicitHeight: mainCol.implicitHeight + 28
@@ -32,8 +45,9 @@ Rectangle {
     }
 
     transform: Translate {
-        y: ((cardHover.hovered && root.interactive) ? -2.0 : 0.0) + root.entranceOffsetY
+        y: root._reducedMotion ? 0.0 : (((cardHover.hovered && root.interactive) ? -2.0 : 0.0) + root.entranceOffsetY)
         Behavior on y {
+            enabled: !root._reducedMotion
             SpringAnimation {
                 spring: 4.0
                 damping: 0.38
@@ -44,13 +58,13 @@ Rectangle {
     }
 
     Behavior on border.color {
-        ColorAnimation { duration: 180; easing.type: Easing.OutCubic }
+        ColorAnimation { duration: root._reducedMotion ? 0 : 180; easing.type: Easing.OutCubic }
     }
     Behavior on color {
-        ColorAnimation { duration: 180; easing.type: Easing.OutCubic }
+        ColorAnimation { duration: root._reducedMotion ? 0 : 180; easing.type: Easing.OutCubic }
     }
     Behavior on opacity {
-        NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root._reducedMotion ? 0 : 240; easing.type: Easing.OutCubic }
     }
 
     ColumnLayout {
@@ -70,11 +84,12 @@ Rectangle {
             Text {
                 text: root.iconText
                 visible: root.iconText.length > 0
-                font.pixelSize: 14
+                font.pixelSize: Math.round(14 * root._fontScale)
                 color: "#38BDF8"
 
-                scale: (cardHover.hovered && root.interactive) ? 1.12 : 1.0
+                scale: (!root._reducedMotion && cardHover.hovered && root.interactive) ? 1.12 : 1.0
                 Behavior on scale {
+                    enabled: !root._reducedMotion
                     SpringAnimation { spring: 4.5; damping: 0.35; mass: 0.8; epsilon: 0.01 }
                 }
             }
@@ -82,9 +97,9 @@ Rectangle {
             Text {
                 text: root.title
                 font.family: "Segoe UI, Inter, sans-serif"
-                font.pixelSize: 12
+                font.pixelSize: Math.round(12 * root._fontScale)
                 font.weight: 600
-                color: (cardHover.hovered && root.interactive) ? "#F1F5F9" : "#CBD5E1"
+                color: root._highContrast ? "#FFFFFF" : ((cardHover.hovered && root.interactive) ? "#F1F5F9" : "#CBD5E1")
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap

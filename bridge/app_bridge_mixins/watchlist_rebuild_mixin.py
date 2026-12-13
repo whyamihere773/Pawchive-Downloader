@@ -324,20 +324,36 @@ class WatchlistRebuildMixin(AppBridgeSignalsMixin):
                     )
 
                 wl_prog = lambda cur, tot, txt: self._update_scan_progress(txt, cur, tot)  # noqa: E731
-                tasks = self.downloader.build_tasks_from_posts(
-                    posts=selected_posts,
-                    creator_name=entry.creator_name,
-                    service=entry.service,
-                    domain=entry.domain,
-                    base_dir=base_download_dir,
-                    options=options,
-                    batch_id=batch_id,
-                    artist_dir=artist_folder,
-                    user_id=entry.user_id,
-                    progress_callback=wl_prog,
-                )
-                unimp_info = dict(getattr(self.downloader, "last_build_unimported", {}) or {})
-                unimp_tasks = list(getattr(self.downloader, "last_build_unimported_tasks", []) or [])
+                # Group gap posts by their source domain (supports master + secondary fallback sources)
+                from collections import defaultdict
+                posts_by_src = defaultdict(list)
+                for p in selected_posts:
+                    src_dom = str(p.get("_source_domain") or entry.domain or "").strip()
+                    src_svc = str(p.get("_source_service") or entry.service or "").strip()
+                    src_uid = str(p.get("_source_user_id") or entry.user_id or "").strip()
+                    posts_by_src[(src_dom, src_svc, src_uid)].append(p)
+
+                tasks = []
+                unimp_info = {"files": 0, "posts": 0}
+                unimp_tasks = []
+                for (src_dom, src_svc, src_uid), src_posts in posts_by_src.items():
+                    t_chunk = self.downloader.build_tasks_from_posts(
+                        posts=src_posts,
+                        creator_name=entry.creator_name,
+                        service=src_svc or entry.service,
+                        domain=src_dom or entry.domain,
+                        base_dir=base_download_dir,
+                        options=options,
+                        batch_id=batch_id,
+                        artist_dir=artist_folder,
+                        user_id=src_uid or entry.user_id,
+                        progress_callback=wl_prog,
+                    )
+                    tasks.extend(t_chunk or [])
+                    chunk_unimp = dict(getattr(self.downloader, "last_build_unimported", {}) or {})
+                    unimp_info["files"] += int(chunk_unimp.get("files", 0) or 0)
+                    unimp_info["posts"] += int(chunk_unimp.get("posts", 0) or 0)
+                    unimp_tasks.extend(list(getattr(self.downloader, "last_build_unimported_tasks", []) or []))
 
                 if tasks:
                     self.downloader.register_batch_context(

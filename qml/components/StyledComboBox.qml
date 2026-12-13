@@ -9,9 +9,16 @@ ComboBox {
     property string tooltip: ""
     signal valuePicked(var value)
 
+    readonly property bool _reducedMotion: (typeof appBridge !== "undefined" && appBridge && (appBridge.reducedMotion || appBridge.disableAllAnimations)) ? true : false
+    readonly property bool _highContrast: (typeof appBridge !== "undefined" && appBridge && appBridge.highContrastMode !== undefined) ? appBridge.highContrastMode : false
+    readonly property real _fontScale: (typeof appBridge !== "undefined" && appBridge && appBridge.fontScale !== undefined) ? appBridge.fontScale : 1.0
+    readonly property bool _strongFocus: (typeof appBridge !== "undefined" && appBridge && appBridge.strongFocusOutlines !== undefined) ? appBridge.strongFocusOutlines : false
+    readonly property bool _tipsOn: (typeof appBridge !== "undefined" && appBridge && appBridge.tooltipsEnabled !== undefined) ? appBridge.tooltipsEnabled : true
+    readonly property int _tipDelay: (typeof appBridge !== "undefined" && appBridge && appBridge.tooltipDelayMs !== undefined) ? appBridge.tooltipDelayMs : 450
+
     textRole: "text"
     valueRole: "value"
-    implicitHeight: 30
+    implicitHeight: Math.max(30, Math.round(30 * control._fontScale))
     implicitWidth: 170
     hoverEnabled: true
 
@@ -27,17 +34,19 @@ ComboBox {
 
     ToolTip {
         text: control.tooltip
-        visible: control.tooltip.length > 0 && control.hovered && !control.popup.visible
-        delay: 400
+        visible: control._tipsOn && control.tooltip.length > 0 && control.hovered && !control.popup.visible
+        delay: control._tipDelay
         timeout: 5000
     }
 
     background: Rectangle {
         color: control.hovered ? "#1A2130" : "#141923"
-        border.color: (control.activeFocus || control.popup.visible) ? "#38BDF8" : "#283042"
-        border.width: 1
+        border.color: (control._strongFocus && control.activeFocus)
+            ? (control._highContrast ? "#FACC15" : "#38BDF8")
+            : ((control.activeFocus || control.popup.visible) ? "#38BDF8" : (control._highContrast ? "#64748B" : "#283042"))
+        border.width: (control._strongFocus && control.activeFocus) ? 2.5 : (control._highContrast ? 1.5 : 1)
         radius: 6
-        Behavior on color { ColorAnimation { duration: 120 } }
+        Behavior on color { ColorAnimation { duration: control._reducedMotion ? 0 : 120 } }
     }
 
     contentItem: Text {
@@ -45,8 +54,8 @@ ComboBox {
         rightPadding: control.indicator.width + 14
         text: control.displayText
         font.family: "Segoe UI, sans-serif"
-        font.pixelSize: 11
-        color: "#F1F5F9"
+        font.pixelSize: Math.round(11 * control._fontScale)
+        color: control._highContrast ? "#FFFFFF" : "#F1F5F9"
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }

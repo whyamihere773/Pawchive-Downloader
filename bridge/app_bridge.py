@@ -30,6 +30,7 @@ from services.cloud_downloader import (  # noqa: F401
 )
 
 from bridge.app_bridge_mixins import (
+    AccessibilityMixin,
     SettingsPropsCoreMixin,
     SettingsPropsExtendedMixin,
     SettingsPropsMiscMixin,
@@ -49,6 +50,7 @@ from bridge.app_bridge_mixins import (
     WatchlistLayoutMixin,
     WatchlistEntriesMixin,
     WatchlistFoldersMixin,
+    WatchlistProfileMixin,
     VaultPoolSchedulerMixin,
     GalleryExplorerMixin,
     GalleryRenameMixin,
@@ -97,6 +99,7 @@ def watchlist_cutoff(done_posts, unfinished_posts):
 
 
 class AppBridge(
+    AccessibilityMixin,
     SettingsPropsCoreMixin,
     SettingsPropsExtendedMixin,
     SettingsPropsMiscMixin,
@@ -116,6 +119,7 @@ class AppBridge(
     WatchlistLayoutMixin,
     WatchlistEntriesMixin,
     WatchlistFoldersMixin,
+    WatchlistProfileMixin,
     VaultPoolSchedulerMixin,
     GalleryExplorerMixin,
     GalleryRenameMixin,
@@ -164,6 +168,7 @@ class AppBridge(
             "filter_profile": self._filter_profile,
             "remove_words_profile": self._remove_words_profile,
             "subfolder_per_post": self._subfolder_per_post,
+            "create_creator_folder": self._create_creator_folder,
             "date_prefix": self._date_prefix,
             "site_in_folder_name": folder_naming.include_service,
             "file_index_prefix": self._file_index_prefix,
@@ -203,6 +208,7 @@ class AppBridge(
             "ai_deep_reasoner_variant": self._ai_deep_reasoner_variant,
             "language": self._language,
             "ui_scale": self._ui_scale,
+            **self.accessibility_settings_dict(),
             "console_width": self._console_width,
             "tag_folder_mode": self._tag_folder_mode,
             "skip_post_covers": self._skip_post_covers,

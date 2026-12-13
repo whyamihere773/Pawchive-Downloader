@@ -16,7 +16,11 @@ MouseArea {
 
     // AGENTS.md Rule 6: Browser-bar click-to-select-all on first focus for single-line fields.
     // TextInput & TextField do not expose `textFormat`, while multi-line TextEdit & TextArea do.
+    // Honors Accessibility opt-out (`appBridge.textFieldSelectAllOnFocus`, default true).
     property bool selectAllOnFirstFocus: !!(target && typeof target.textFormat === "undefined")
+        && ((typeof appBridge !== "undefined" && appBridge && appBridge.textFieldSelectAllOnFocus !== undefined)
+            ? appBridge.textFieldSelectAllOnFocus
+            : true)
 
     anchors.fill: parent
     acceptedButtons: focusOnLeftClick ? (Qt.LeftButton | Qt.RightButton) : Qt.RightButton

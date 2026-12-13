@@ -84,14 +84,28 @@ Rectangle {
                     onClicked: if (typeof appWindow !== "undefined" && typeof appWindow.openRetryModal === "function") appWindow.openRetryModal()
                 }
 
-                // Quick Action: Clear Queue
+                // Quick Action: Clear Queue (honors Accessibility confirmation guard)
                 StyledButton {
-                    text: root.tr("btn_clear_queue", "Clear")
+                    id: clearQueueBtn
+                    property bool confirming: false
+                    Timer { id: clearQueueConfirmTimer; interval: 4000; onTriggered: clearQueueBtn.confirming = false }
+                    text: confirming ? root.tr("btn_confirm_clear_queue", "Click again to clear") : root.tr("btn_clear_queue", "Clear")
                     iconText: "🗑"
-                    variant: "ghost"
+                    variant: confirming ? "danger" : "ghost"
                     implicitHeight: 28
                     tooltip: root.tr("tip_clear_queue", "Remove all tasks from queue")
-                    onClicked: if (root.bridge && root.bridge.queueModel) root.bridge.queueModel.clear()
+                    onClicked: {
+                        if (!root.bridge || !root.bridge.queueModel) return
+                        var needConfirm = (root.bridge.confirmDestructiveActions !== false) && root.bridge.queueModel.totalCount > 0
+                        if (needConfirm && !confirming) {
+                            confirming = true
+                            clearQueueConfirmTimer.restart()
+                            return
+                        }
+                        confirming = false
+                        clearQueueConfirmTimer.stop()
+                        root.bridge.queueModel.clear()
+                    }
                 }
             }
 

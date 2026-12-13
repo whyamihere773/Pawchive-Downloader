@@ -497,6 +497,11 @@ function scrollTo(view, anim, y) {
     var top = view.originY
     var bottom = view.originY + Math.max(0, view.contentHeight - view.height)
     var target = Math.max(top, Math.min(bottom, y))
+    if (!anim || anim.duration === 0) {
+        if (anim) anim.stop()
+        view.contentY = target
+        return
+    }
     anim.stop()
     anim.from = view.contentY
     anim.to = target
@@ -504,19 +509,34 @@ function scrollTo(view, anim, y) {
 }
 
 function wheelScroll(root, view, anim, event, rowH, rowsPerNotch) {
-    var current = anim.running ? anim.to : view.contentY
+    var noAnim = (root && root.bridge && root.bridge.disableAllAnimations) ? true : false
+    var smooth = !noAnim && ((root && root.bridge && root.bridge.smoothScrollingEnabled !== undefined)
+        ? root.bridge.smoothScrollingEnabled
+        : true)
+    var speedMult = (root && root.bridge && root.bridge.scrollSpeedMultiplier !== undefined)
+        ? root.bridge.scrollSpeedMultiplier
+        : 1.0
+    var minY = view.originY || 0
+    var maxY = minY + Math.max(0, view.contentHeight - view.height)
     if (event.pixelDelta.y !== 0 && event.angleDelta.y % 120 !== 0) {
-        view.contentY = Math.max(view.originY, Math.min(view.originY + Math.max(0, view.contentHeight - view.height), view.contentY - event.pixelDelta.y))
+        view.contentY = Math.max(minY, Math.min(maxY, view.contentY - event.pixelDelta.y * speedMult))
         return
     }
+    var notches = event.angleDelta.y / 120
+    if (!smooth) {
+        anim.stop()
+        root._wheelStreak = 0
+        view.contentY = Math.max(minY, Math.min(maxY, view.contentY - notches * rowsPerNotch * rowH * speedMult))
+        return
+    }
+    var current = anim.running ? anim.to : view.contentY
     var now = Date.now()
     root._wheelStreak = (now - root._lastWheelMs < 160) ? root._wheelStreak + 1 : 0
     root._lastWheelMs = now
     var totalRows = view.contentHeight / Math.max(1, rowH)
     var cap = Math.max(3, Math.min(40, totalRows / 25))
     var speed = Math.min(cap, Math.pow(1.25, root._wheelStreak))
-    var notches = event.angleDelta.y / 120
-    scrollTo(view, anim, current - notches * rowsPerNotch * rowH * speed)
+    scrollTo(view, anim, current - notches * rowsPerNotch * rowH * speed * speedMult)
 }
 
 function jumpToPrefix(root, view, list, prefix, start) {

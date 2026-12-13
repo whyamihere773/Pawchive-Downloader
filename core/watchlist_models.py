@@ -34,6 +34,13 @@ class WatchlistEntry:
     last_checked_at: float = 0.0   # when a check last finished for this creator (time.time())
     custom_folder: bool = False    # download_dir was chosen by the user: used as it is, never moved
     is_favorite: bool = False      # creator is favorited by user (syncs with Pawchive favorites)
+    # Issue #58: Stable @handle, multi-source fallback URLs, social links, custom portrait, and actors
+    username: str = ""
+    avatar_path: str = ""
+    social_links: List[Dict[str, str]] = field(default_factory=list)
+    actors: List[str] = field(default_factory=list)
+    secondary_sources: List[Dict[str, str]] = field(default_factory=list)
+    profile_notes: str = ""
 
     def __setattr__(self, name, value):
         object.__setattr__(self, name, value)
@@ -60,6 +67,18 @@ class WatchlistEntry:
             d["last_checked_at"] = self.last_checked_at
         if self.custom_folder:
             d["custom_folder"] = True
+        if self.username:
+            d["username"] = self.username
+        if self.avatar_path:
+            d["avatar_path"] = self.avatar_path
+        if self.social_links:
+            d["social_links"] = list(self.social_links)
+        if self.actors:
+            d["actors"] = list(self.actors)
+        if self.secondary_sources:
+            d["secondary_sources"] = list(self.secondary_sources)
+        if self.profile_notes:
+            d["profile_notes"] = self.profile_notes
         return d
 
     def to_dict(self) -> Dict[str, Any]:
@@ -75,6 +94,9 @@ class WatchlistEntry:
             d.pop("last_checked_at", None)
         if not d.get("custom_folder"):
             d.pop("custom_folder", None)
+        for opt_key in ("username", "avatar_path", "social_links", "actors", "secondary_sources", "profile_notes"):
+            if not d.get(opt_key):
+                d.pop(opt_key, None)
         return d
 
     @classmethod
@@ -95,12 +117,20 @@ class WatchlistEntry:
 
         has_explicit_dir_key = "download_dir" in d
         resolved_single_dir = single_dir if has_explicit_dir_key else (norm_dirs[0] if norm_dirs else "")
+        from core.folder_naming import extract_creator_handle
+        raw_creator_name = d.get("creator_name", "")
+        raw_username = str(d.get("username", "") or "").strip().lstrip("@")
+        if not raw_username:
+            raw_username = extract_creator_handle(raw_creator_name)
+        raw_avatar = localize_path(str(d.get("avatar_path", "") or "").strip())
+        if raw_avatar and not raw_avatar.lower().startswith(("http://", "https://")):
+            raw_avatar = os.path.normpath(raw_avatar)
         return cls(
             url=d.get("url", ""),
             service=d.get("service", ""),
             domain=d.get("domain", ""),
             user_id=d.get("user_id", ""),
-            creator_name=d.get("creator_name", ""),
+            creator_name=raw_creator_name,
             last_post_id=d.get("last_post_id", ""),
             last_post_date=d.get("last_post_date", ""),
             added_at=d.get("added_at", ""),
@@ -115,6 +145,12 @@ class WatchlistEntry:
             last_checked_at=float(d.get("last_checked_at") or 0.0),
             custom_folder=bool(d.get("custom_folder", False)),
             is_favorite=bool(d.get("is_favorite", False)),
+            username=raw_username,
+            avatar_path=raw_avatar,
+            social_links=list(d.get("social_links", [])) if isinstance(d.get("social_links"), list) else [],
+            actors=list(d.get("actors", [])) if isinstance(d.get("actors"), list) else [],
+            secondary_sources=list(d.get("secondary_sources", [])) if isinstance(d.get("secondary_sources"), list) else [],
+            profile_notes=str(d.get("profile_notes", "") or ""),
         )
 
 

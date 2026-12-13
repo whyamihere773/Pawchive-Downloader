@@ -383,6 +383,7 @@ class DownloadFetchMixin(AppBridgeSignalsMixin):
                         local_library=loc_lib,
                         watchlist_manager=self._watchlist_manager,
                         create_creator_folder=create_creator_folder,
+                        apply_global_settings=bool(getattr(self, "_watchlist_apply_global_settings", True)),
                     )
                     options = homog_ctx["options"]
                     logger.info(
@@ -645,6 +646,12 @@ class DownloadFetchMixin(AppBridgeSignalsMixin):
                                 os.makedirs(artist_dir, exist_ok=True)
                             except OSError:
                                 pass
+                        elif not getattr(options, "create_creator_folder", True):
+                            artist_dir = norm_base or norm_existing
+                            try:
+                                os.makedirs(artist_dir, exist_ok=True)
+                            except OSError:
+                                pass
                         else:
                             # Compare direct parent dir (not prefix startswith) so moving Downloader path
                             # shallower (e.g. cg2/21 -> cg2) properly creates cg2/<Author> instead of staying deep.
@@ -675,6 +682,12 @@ class DownloadFetchMixin(AppBridgeSignalsMixin):
                                 logger.info(f"Download location updated to active download folder: '{new_artist_dir}'", category="downloader")
                             else:
                                 artist_dir = norm_existing
+                    elif not getattr(options, "create_creator_folder", True) and effective_download_dir:
+                        artist_dir = os.path.normpath(effective_download_dir)
+                        try:
+                            os.makedirs(artist_dir, exist_ok=True)
+                        except OSError:
+                            pass
 
                     tasks_base_dir = (
                         os.path.dirname(os.path.abspath(artist_dir))
@@ -814,9 +827,12 @@ class DownloadFetchMixin(AppBridgeSignalsMixin):
                             fallback_dir=effective_download_dir
                         )
                     else:
-                        from core.filter_engine import FilterEngine
-                        clean_c = FilterEngine.clean_filesystem_text(creator_name or parsed.user_id, max_len=80, fallback="creator")
-                        target_download_dir = pick_creator_folder(effective_download_dir, clean_c, parsed.service)
+                        if not getattr(options, "create_creator_folder", True):
+                            target_download_dir = effective_download_dir
+                        else:
+                            from core.filter_engine import FilterEngine
+                            clean_c = FilterEngine.clean_filesystem_text(creator_name or parsed.user_id, max_len=80, fallback="creator")
+                            target_download_dir = pick_creator_folder(effective_download_dir, clean_c, parsed.service)
 
                     track_entry = wl_entry or self._watchlist_manager._find(parsed.user_id, parsed.service)
                     keep_custom_opts = from_watchlist or bool(

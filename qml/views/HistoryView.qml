@@ -99,13 +99,25 @@ Rectangle {
             }
 
             StyledButton {
-                text: root.width < 450 ? "" : root.tr("btn_clear_history", "Clear History")
+                id: clearHistoryBtn
+                property bool confirming: false
+                Timer { id: clearHistoryConfirmTimer; interval: 4000; onTriggered: clearHistoryBtn.confirming = false }
+                text: confirming
+                    ? root.tr("btn_confirm_clear_history", "Click again to clear")
+                    : (root.width < 450 ? "" : root.tr("btn_clear_history", "Clear History"))
                 iconText: "🗑"
-                variant: "ghost"
+                variant: confirming ? "danger" : "ghost"
                 implicitHeight: 28
                 tooltip: root.tr("btn_clear_history", "Clear History")
                 onClicked: {
-                    // Clear is not destructive to downloads, only the history list
+                    var needConfirm = (typeof appBridge !== "undefined" && appBridge && appBridge.confirmDestructiveActions !== false) && historyListModel.count > 0
+                    if (needConfirm && !confirming) {
+                        confirming = true
+                        clearHistoryConfirmTimer.restart()
+                        return
+                    }
+                    confirming = false
+                    clearHistoryConfirmTimer.stop()
                     historyListModel.clear()
                 }
             }

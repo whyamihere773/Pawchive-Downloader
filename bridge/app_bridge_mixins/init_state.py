@@ -226,6 +226,7 @@ def init_bridge_core_state(self) -> None:
     self._is_archive_rebuild_paused: bool = False
     self._favorite_mode = False
     self._subfolder_per_post = saved_settings.get("subfolder_per_post", True)
+    self._create_creator_folder = bool(saved_settings.get("create_creator_folder", True))
     self._date_prefix = saved_settings.get("date_prefix", True)
     folder_naming.include_service = bool(saved_settings.get("site_in_folder_name", True))
     self._file_index_prefix = bool(saved_settings.get("file_index_prefix", False))
@@ -344,6 +345,8 @@ def init_bridge_core_state(self) -> None:
     self._browser_last_download_dir = str(saved_settings.get("browser_last_download_dir") or "").strip()
 
     self._language = str(saved_settings.get("language", "auto"))
+    from bridge.app_bridge_mixins.accessibility_mixin import init_accessibility_state
+    init_accessibility_state(self, saved_settings)
     raw_scale = saved_settings.get("ui_scale", 1.0)
     try:
         scale_f = float(raw_scale)
@@ -532,7 +535,7 @@ def init_bridge_runtime_and_signals(self) -> None:
         "skipPostCoversChanged", "scanContentImagesChanged", "downloadDmsChanged",
         "downloadPawchiveTemporaryFilesChanged", "pawchiveTempFilesModeChanged", "compressWebpChanged", "webpQualityChanged",
         "writeAudioMetadataChanged", "keepDuplicatesChanged", "favoriteModeChanged",
-        "subfolderPerPostChanged", "datePrefixChanged", "siteInFolderNameChanged",
+        "subfolderPerPostChanged", "createCreatorFolderChanged", "datePrefixChanged", "siteInFolderNameChanged",
         "fileIndexPrefixChanged", "separateFoldersByKnownChanged", "downloadRevisionsChanged",
         "adaptiveThreadingChanged", "autoRetryAtEndChanged", "skipRetry404Changed",
         "mangaModeChanged", "filenameStyleChanged", "filenameTemplateChanged",

@@ -18,6 +18,11 @@ from collections import defaultdict
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from core.filter_options import normalize_post_date_ymd
+from core.legacy_library_adopter import (
+    extract_embedded_post_id,
+    extract_uuid_token,
+    normalize_legacy_stem,
+)
 from core.local_library_helpers import (
     _TYPE_SUBFOLDERS,
     _normalize_post_title,
@@ -96,6 +101,8 @@ def _collect_online_post_attachments(post: Dict[str, Any]) -> List[Dict[str, str
             "name": name,
             "name_lower": name.lower(),
             "stripped_lower": _strip_filename_prefixes(name),
+            "legacy_stem": normalize_legacy_stem(name),
+            "uuid": extract_uuid_token(name) or extract_uuid_token(clean_rel),
             "stem_lower": stem,
             "ext_lower": ext,
             "size": att_size,
@@ -187,6 +194,8 @@ def _scan_creator_disk_files(dirs: List[str], cancel_event: Optional[threading.E
 
                 rec = att_to_rec.get(fn_low) or default_rec
                 pid = str(getattr(rec, "post_id", "") or "").strip() if rec is not None else parsed_pid
+                if not pid:
+                    pid = extract_embedded_post_id(fname, os.path.basename(post_dir))
                 ptitle = str(getattr(rec, "title", "") or "").strip() if rec is not None else parsed_title
                 pub = str(getattr(rec, "published", "") or "")[:10] if rec is not None else parsed_pub
 
@@ -195,6 +204,8 @@ def _scan_creator_disk_files(dirs: List[str], cancel_event: Optional[threading.E
                     "filename": fname,
                     "filename_lower": fn_low,
                     "stripped_lower": _strip_filename_prefixes(fname),
+                    "legacy_stem": normalize_legacy_stem(fname),
+                    "uuid": extract_uuid_token(fname),
                     "stem_lower": os.path.splitext(_strip_filename_prefixes(fname))[0],
                     "ext_lower": ext_low,
                     "size": fsize,
@@ -308,10 +319,12 @@ def rebuild_watchlist_entry(
         summary["ok"] = True
         return summary
 
-    # Build O(1) lookup indexes over physical disk files
+    # Build O(1) lookup indexes over physical disk files (including UUID & legacy *source stems)
     by_post_id: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     by_date_title: Dict[Tuple[str, str], List[Dict[str, Any]]] = defaultdict(list)
     by_title: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    by_uuid: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    by_legacy_stem: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     flat_by_name: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     flat_by_stem: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
 
@@ -322,6 +335,10 @@ def rebuild_watchlist_entry(
             by_date_title[(df["pub_date"], df["norm_title"])].append(df)
         if len(df["norm_title"]) >= 4:
             by_title[df["norm_title"]].append(df)
+        if df.get("uuid"):
+            by_uuid[df["uuid"]].append(df)
+        if df.get("legacy_stem") and len(df["legacy_stem"]) >= 4:
+            by_legacy_stem[df["legacy_stem"]].append(df)
         if df["is_flat"]:
             flat_by_name[df["stripped_lower"]].append(df)
             flat_by_name[df["filename_lower"]].append(df)
@@ -336,7 +353,16 @@ def rebuild_watchlist_entry(
         return summary
 
     try:
-        online_posts = api_client.fetch_user_posts(parsed, page_start=1, page_end=999999, cancel_event=cancel_event) or []
+        from core.watchlist_multisource import fetch_merged_creator_posts
+        online_posts, multi_stats = fetch_merged_creator_posts(
+            entry,
+            api_client,
+            cancel_event=cancel_event,
+            progress_callback=progress_callback,
+        )
+        summary["secondary_sources_checked"] = multi_stats.get("secondary_sources_checked", 0)
+        summary["secondary_added_posts"] = multi_stats.get("secondary_added_posts", 0)
+        summary["secondary_supplemented_files"] = multi_stats.get("secondary_supplemented_files", 0)
     except Exception as ex:
         summary["error"] = str(ex)
         return summary
@@ -393,11 +419,19 @@ def rebuild_watchlist_entry(
                             matched_disk = avail
                             break
 
-        # Flat-folder filename fallback
-        if not matched_disk and atts and flat_by_name:
+        # Flat-folder, UUID, and legacy `*source` filename fallback
+        if not matched_disk and atts:
             for att in atts:
-                for cand in (flat_by_name.get(att["name_lower"]) or flat_by_name.get(att["stripped_lower"]) or []):
-                    if cand["path"] not in used_paths:
+                cands = []
+                if att.get("uuid") and att["uuid"] in by_uuid:
+                    cands.extend(by_uuid[att["uuid"]])
+                if flat_by_name:
+                    cands.extend(flat_by_name.get(att["name_lower"]) or [])
+                    cands.extend(flat_by_name.get(att["stripped_lower"]) or [])
+                if att.get("legacy_stem") and att["legacy_stem"] in by_legacy_stem:
+                    cands.extend(by_legacy_stem[att["legacy_stem"]])
+                for cand in cands:
+                    if cand["path"] not in used_paths and cand not in matched_disk:
                         matched_disk.append(cand)
                         break
 
@@ -416,7 +450,13 @@ def rebuild_watchlist_entry(
             used_paths.add(df["path"])
             chosen_idx = -1
             for idx_a, att in enumerate(remaining_atts):
-                if df["filename_lower"] == att["name_lower"] or df["stripped_lower"] == att["name_lower"] or df["stripped_lower"] == att["stripped_lower"]:
+                if (
+                    (df.get("uuid") and att.get("uuid") and df["uuid"] == att["uuid"])
+                    or df["filename_lower"] == att["name_lower"]
+                    or df["stripped_lower"] == att["name_lower"]
+                    or df["stripped_lower"] == att["stripped_lower"]
+                    or (df.get("legacy_stem") and att.get("legacy_stem") and len(df["legacy_stem"]) >= 4 and df["legacy_stem"] == att["legacy_stem"])
+                ):
                     chosen_idx = idx_a
                     break
             if chosen_idx < 0:

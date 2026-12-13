@@ -20,9 +20,12 @@ Item {
     property real hoverScale: 1.0 + 0.035 / Math.max(1.0, mass * 1.3)
     property real pressScale: 1.0 - 0.055 / Math.max(1.0, mass)
 
-    property real springValue: pressed ? pressScale : (hover ? hoverScale : 1.0)
+    readonly property bool reducedMotion: (typeof appBridge !== "undefined" && appBridge && (appBridge.reducedMotion || appBridge.disableAllAnimations))
+        ? true
+        : false
+    property real springValue: reducedMotion ? 1.0 : (pressed ? pressScale : (hover ? hoverScale : 1.0))
     Behavior on springValue {
-        NumberAnimation { duration: 95; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: sp.reducedMotion ? 0 : 95; easing.type: Easing.OutCubic }
     }
 
     Binding {

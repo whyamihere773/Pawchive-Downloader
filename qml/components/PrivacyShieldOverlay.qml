@@ -16,20 +16,22 @@ Item {
         return (res && res !== key) ? res : (fallback !== undefined ? fallback : res)
     }
 
-    // Newtonian weight-based entry & exit: stays visible while fading/settling
+    readonly property bool _instantPrivacy: !!(bridge && (bridge.disablePrivacyBlurAnim || bridge.reducedMotion || bridge.disableAllAnimations))
+
+    // Newtonian weight-based entry & exit: stays visible while fading/settling (instant when disabled)
     visible: opacity > 0.001
     opacity: (bridge && bridge.privacyModeActive) ? 1.0 : 0.0
-    scale: (bridge && bridge.privacyModeActive) ? 1.0 : 0.96
+    scale: _instantPrivacy ? 1.0 : ((bridge && bridge.privacyModeActive) ? 1.0 : 0.96)
 
     Behavior on opacity {
         NumberAnimation {
-            duration: (bridge && bridge.privacyModeActive) ? 260 : 180
+            duration: overlayRoot._instantPrivacy ? 0 : ((bridge && bridge.privacyModeActive) ? 260 : 180)
             easing.type: (bridge && bridge.privacyModeActive) ? Easing.OutCubic : Easing.InCubic
         }
     }
     Behavior on scale {
         NumberAnimation {
-            duration: (bridge && bridge.privacyModeActive) ? 320 : 200
+            duration: overlayRoot._instantPrivacy ? 0 : ((bridge && bridge.privacyModeActive) ? 320 : 200)
             easing.type: (bridge && bridge.privacyModeActive) ? Easing.OutBack : Easing.InQuad
             easing.overshoot: 1.2
         }

@@ -35,8 +35,17 @@ ColumnLayout {
             }
 
             StyledCheckBox {
+                text: subTab2Content.view.tr("opt_create_creator_folder", "Creator Subfolder")
+                tooltip: subTab2Content.view.tr("opt_create_creator_folder_tip", "Place downloads inside an \"Artist [service]\" folder. Turn off to download directly into your chosen folder (e.g. chosen folder → 2025/…).")
+                checked: subTab2Content.view.bridge ? subTab2Content.view.bridge.createCreatorFolder : true
+                onCheckedChanged: if (subTab2Content.view.bridge) subTab2Content.view.bridge.createCreatorFolder = checked
+            }
+
+            StyledCheckBox {
                 text: subTab2Content.view.tr("opt_site_in_folder_name", "Site in Folder Name")
                 tooltip: subTab2Content.view.tr("opt_site_in_folder_name_tip", "Name creator folders \"Artist [onlyfans]\". Turn off for just \"Artist\". Folders made either way are still found.")
+                enabled: subTab2Content.view.bridge ? subTab2Content.view.bridge.createCreatorFolder : true
+                opacity: enabled ? 1.0 : 0.45
                 checked: subTab2Content.view.bridge ? subTab2Content.view.bridge.siteInFolderName : true
                 onCheckedChanged: if (subTab2Content.view.bridge) subTab2Content.view.bridge.siteInFolderName = checked
             }
@@ -138,11 +147,12 @@ ColumnLayout {
                         spacing: 4
                         Text { text: "📅"; font.pixelSize: 10 }
                         Text {
+                            readonly property string prefixDir: (subTab2Content.view.bridge && !subTab2Content.view.bridge.createCreatorFolder) ? "" : "Creator/"
                             text: dateFolderPreviewPill.curMode === "year"
-                                  ? "Creator/2025/…"
+                                  ? (prefixDir + "2025/…")
                                   : (dateFolderPreviewPill.curMode === "month"
-                                     ? "Creator/2025-03/…"
-                                     : "Creator/2025/03 - March/…")
+                                     ? (prefixDir + "2025-03/…")
+                                     : (prefixDir + "2025/03 - March/…"))
                             font.family: "Cascadia Code, Consolas, monospace"
                             font.pixelSize: 10
                             color: "#7DD3FC"

@@ -337,6 +337,7 @@ def main():
         sys.exit(-1)
 
     win = engine.rootObjects()[0]
+    app_bridge.attach_qml_engine(engine)
 
     from core.memory_collector import memory_collector
     _setup_memory_management(app, win, app_bridge, memory_collector)

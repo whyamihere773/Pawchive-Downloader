@@ -335,7 +335,14 @@ class DownloaderTaskBuilderMixin:
                 pass
         if domain == "coomerfans.com" or any(p.get("_needs_coomerfans_media") for p in posts_to_process):
             from services.coomerfans_client import resolve_posts_media
-            resolve_posts_media(posts_to_process, cancel_event=self._cancel_event)
+            _cf_cb = None
+            if progress_callback:
+                def _cf_cb(cur: int, tot: int):
+                    try:
+                        progress_callback(cur, tot, f"Resolving CoomerFans media ({cur}/{tot} posts)...")
+                    except Exception:
+                        pass
+            resolve_posts_media(posts_to_process, cancel_event=self._cancel_event, progress_callback=_cf_cb)
 
         logger.info(f"Structuring download plan for {len(posts_to_process)} posts...", category="downloader")
 

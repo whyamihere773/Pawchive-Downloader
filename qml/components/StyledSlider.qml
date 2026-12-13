@@ -1,7 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 
-// Tactile Newtonian spring-animated slider matching Pawchive Downloader's dark neon aesthetic
+// Tactile Newtonian spring-animated slider matching Pawchive Downloader's dark neon aesthetic.
+// Respects Accessibility: reducedMotion, disableAllAnimations, highContrastMode, strongFocusOutlines.
 Slider {
     id: control
 
@@ -12,6 +13,10 @@ Slider {
     property int tickCount: 0
     property string minLabel: ""
     property string maxLabel: ""
+
+    readonly property bool _noAnim: (typeof appBridge !== "undefined" && appBridge && (appBridge.reducedMotion || appBridge.disableAllAnimations)) ? true : false
+    readonly property bool _hc: (typeof appBridge !== "undefined" && appBridge && appBridge.highContrastMode) ? true : false
+    readonly property bool _strongFocus: (typeof appBridge !== "undefined" && appBridge && appBridge.strongFocusOutlines) ? true : false
 
     implicitWidth: 200
     implicitHeight: (minLabel !== "" || maxLabel !== "") ? 38 : 28
@@ -29,9 +34,13 @@ Slider {
             anchors.fill: parent
             radius: 4
             color: control.trackColor
-            border.color: (control.hovered || control.pressed) ? Qt.rgba(control.accentColor.r, control.accentColor.g, control.accentColor.b, 0.55) : control.trackBorderColor
-            border.width: 1
-            Behavior on border.color { ColorAnimation { duration: 150 } }
+            border.color: (control._strongFocus && control.activeFocus)
+                ? (control._hc ? "#FACC15" : control.accentColor)
+                : ((control.hovered || control.pressed)
+                    ? Qt.rgba(control.accentColor.r, control.accentColor.g, control.accentColor.b, 0.55)
+                    : (control._hc ? "#52627A" : control.trackBorderColor))
+            border.width: (control._strongFocus && control.activeFocus) ? 2 : 1
+            Behavior on border.color { ColorAnimation { duration: control._noAnim ? 0 : 150 } }
         }
 
         // Filled gradient bar
@@ -41,7 +50,7 @@ Slider {
             width: Math.max(8, control.visualPosition * parent.width)
             radius: 4
             opacity: control.enabled ? 1.0 : 0.35
-            Behavior on opacity { NumberAnimation { duration: 150 } }
+            Behavior on opacity { NumberAnimation { duration: control._noAnim ? 0 : 150 } }
 
             gradient: Gradient {
                 orientation: Gradient.Horizontal
@@ -86,7 +95,7 @@ Slider {
             text: control.minLabel
             font.family: "Segoe UI, sans-serif"
             font.pixelSize: 9
-            color: "#64748B"
+            color: control._hc ? "#CBD5E1" : "#64748B"
         }
 
         Text {
@@ -97,7 +106,7 @@ Slider {
             text: control.maxLabel
             font.family: "Segoe UI, sans-serif"
             font.pixelSize: 9
-            color: "#64748B"
+            color: control._hc ? "#CBD5E1" : "#64748B"
         }
     }
 
@@ -107,9 +116,10 @@ Slider {
         width: 28
         height: 28
 
-        scale: control.pressed ? 1.24 : (control.hovered ? 1.12 : 1.0)
+        scale: control._noAnim ? 1.0 : (control.pressed ? 1.24 : (control.hovered ? 1.12 : 1.0))
         transformOrigin: Item.Center
         Behavior on scale {
+            enabled: !control._noAnim
             SpringAnimation {
                 spring: 5.2
                 damping: 0.30
@@ -118,17 +128,17 @@ Slider {
             }
         }
 
-        // Luminous halo ring on hover / drag
+        // Luminous halo ring on hover / drag / strong keyboard focus
         Rectangle {
             anchors.centerIn: parent
             width: 26
             height: 26
             radius: 13
             color: Qt.rgba(control.accentColor.r, control.accentColor.g, control.accentColor.b, control.pressed ? 0.24 : 0.12)
-            border.color: control.accentColor
-            border.width: 1
-            opacity: (control.pressed || control.hovered) && control.enabled ? 1.0 : 0.0
-            Behavior on opacity { NumberAnimation { duration: 140 } }
+            border.color: (control._strongFocus && control.activeFocus && control._hc) ? "#FACC15" : control.accentColor
+            border.width: (control._strongFocus && control.activeFocus) ? 2.5 : 1
+            opacity: (control.pressed || control.hovered || (control._strongFocus && control.activeFocus)) && control.enabled ? 1.0 : 0.0
+            Behavior on opacity { NumberAnimation { duration: control._noAnim ? 0 : 140 } }
         }
 
         // Outer ring + dark center core for tactile hardware-knob depth
@@ -140,7 +150,7 @@ Slider {
             color: control.enabled ? control.accentColor : "#475569"
             border.color: "#F8FAFC"
             border.width: control.pressed ? 2 : 1.5
-            Behavior on border.width { NumberAnimation { duration: 110 } }
+            Behavior on border.width { NumberAnimation { duration: control._noAnim ? 0 : 110 } }
 
             Rectangle {
                 anchors.centerIn: parent

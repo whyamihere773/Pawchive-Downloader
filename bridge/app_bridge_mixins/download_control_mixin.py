@@ -104,6 +104,7 @@ class DownloadControlMixin(AppBridgeSignalsMixin):
             keep_duplicates=self._keep_duplicates,
             favorite_mode=self._favorite_mode,
             subfolder_per_post=self._subfolder_per_post,
+            create_creator_folder=self._create_creator_folder,
             date_prefix=self._date_prefix,
             file_index_prefix=self._file_index_prefix,
             separate_by_known=self._separate_folders_by_known,

@@ -405,6 +405,7 @@ class FilterOptions:
         keep_duplicates: bool = False,
         favorite_mode: bool = False,
         subfolder_per_post: bool = True,
+        create_creator_folder: bool = True,
         date_prefix: bool = True,
         separate_by_known: bool = False,
         download_revisions: bool = False,
@@ -465,6 +466,7 @@ class FilterOptions:
         self.keep_duplicates = keep_duplicates
         self.favorite_mode = favorite_mode
         self.subfolder_per_post = subfolder_per_post
+        self.create_creator_folder = bool(create_creator_folder)
         self.date_prefix = date_prefix
         self.separate_by_known = separate_by_known
         self.tag_folder_mode = tag_folder_mode
@@ -532,6 +534,7 @@ class FilterOptions:
             "keep_duplicates": self.keep_duplicates,
             "favorite_mode": self.favorite_mode,
             "subfolder_per_post": self.subfolder_per_post,
+            "create_creator_folder": self.create_creator_folder,
             "date_prefix": self.date_prefix,
             "separate_by_known": self.separate_by_known,
             "tag_folder_mode": self.tag_folder_mode,
@@ -598,6 +601,7 @@ class FilterOptions:
             keep_duplicates=bool(d.get("keep_duplicates", False)),
             favorite_mode=bool(d.get("favorite_mode", False)),
             subfolder_per_post=bool(d.get("subfolder_per_post", True)),
+            create_creator_folder=bool(d.get("create_creator_folder", True)),
             date_prefix=bool(d.get("date_prefix", True)),
             separate_by_known=bool(d.get("separate_by_known", False)),
             tag_folder_mode=bool(d.get("tag_folder_mode", False)),
@@ -743,6 +747,7 @@ def classify_settings_change(
         ("compress_to_webp", "WebP conversion"),
         ("keep_duplicates", "Keep duplicate files"),
         ("subfolder_per_post", "Subfolder per post"),
+        ("create_creator_folder", "Creator subfolder"),
         ("date_prefix", "Date prefix"),
         ("separate_by_known", "Separate folders by character"),
         ("tag_folder_mode", "Sort by tags"),
@@ -841,7 +846,7 @@ def classify_settings_change(
         requires_links_rescan = True
 
     dest_changed = any(f in changed_fields for f in (
-        "download_dir", "site_in_folder_name", "subfolder_per_post", "date_prefix",
+        "download_dir", "site_in_folder_name", "subfolder_per_post", "create_creator_folder", "date_prefix",
         "separate_by_known", "tag_folder_mode", "group_file_type", "date_folder_mode",
         "filename_style", "filename_template", "manga_mode", "file_index_prefix"
     ))

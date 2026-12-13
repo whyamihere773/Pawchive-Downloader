@@ -22,6 +22,8 @@ GridView {
     keyNavigationEnabled: true
     currentIndex: -1
     highlightFollowsCurrentItem: false
+    readonly property bool _noAnim: (typeof appBridge !== "undefined" && appBridge && appBridge.disableAllAnimations) ? true : false
+    onCountChanged: if (_noAnim && typeof appBridge !== "undefined" && appBridge) Qt.callLater(appBridge.syncDisabledAnimations)
     onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, GridView.Contain)
     Keys.onPressed: (event) => explorerGridView.view.handleBrowserKey(explorerGridView, event)
     // Clicking empty space clears the selection (like File Explorer). Cards take their own
@@ -31,7 +33,11 @@ GridView {
         onTapped: { explorerGridView.view.clearSelection(); explorerGridView.view.focusBrowser() }
     }
 
-    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+    ScrollBar.vertical: ScrollBar {
+        readonly property bool _always: (typeof appBridge !== "undefined" && appBridge && appBridge.alwaysShowScrollbars) ? true : false
+        policy: _always ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+        active: _always || explorerGridView.moving || explorerGridView.flicking
+    }
 
     // Cards flow in with a short stagger when a folder opens
     property Transition flowIn: Transition { id: gridFlowIn
@@ -44,7 +50,7 @@ GridView {
             }
         }
     }
-    populate: explorerGridView.view.animatePopulate ? flowIn : null
+    populate: (!(typeof appBridge !== "undefined" && appBridge && (appBridge.reducedMotion || appBridge.disableAllAnimations)) && explorerGridView.view.animatePopulate) ? flowIn : null
 
     // Ctrl + mouse wheel resizes thumbnails
     WheelHandler {
@@ -60,6 +66,7 @@ GridView {
 
     delegate: Item {
         id: gridCell
+        Component.onCompleted: if (explorerGridView._noAnim && typeof appBridge !== "undefined" && appBridge) appBridge.syncDisabledAnimationsFor(gridCell)
         readonly property var info: {
             explorerGridView.view.statsRev;
             var st = modelData.is_dir ? explorerGridView.view.folderStats[modelData.path] : undefined;
@@ -79,7 +86,7 @@ GridView {
         // Images via Qt; videos via the Windows thumbnail cache (single-preview folders reuse thumbImage)
         readonly property bool hasThumb: cat === "image" || cat === "video" || (!!modelData.is_group && !!modelData.cover) || gridCell.dirPreviews.length === 1
         // Post stacks fan out a little when hovered
-        property real spread: (modelData.is_group && gridCardMouse.containsMouse) ? 1.8 : 1.0
+        property real spread: (!explorerGridView._noAnim && modelData.is_group && gridCardMouse.containsMouse) ? 1.8 : 1.0
         Behavior on spread { SpringAnimation { spring: 4.2; damping: 0.34; mass: 1.0; epsilon: 0.001 } }
 
         // Two offset "cards" behind a post stack

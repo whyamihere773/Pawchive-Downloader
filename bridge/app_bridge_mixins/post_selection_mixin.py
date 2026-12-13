@@ -563,6 +563,32 @@ class PostSelectionMixin(AppBridgeSignalsMixin):
                     return
 
                 total_posts_found = len(posts)
+
+                # Resolve full CoomerFans media (all photos & videos) so Select Posts shows
+                # every attachment instead of only the single creator-page preview thumbnail.
+                if any(isinstance(p, dict) and p.get("_needs_coomerfans_media") for p in posts):
+                    from services.coomerfans_client import resolve_posts_media
+                    self._emit_post_selection_progress(
+                        0,
+                        0,
+                        total_posts_found,
+                        f"Resolving CoomerFans media (0/{total_posts_found} posts)…",
+                    )
+                    resolve_posts_media(
+                        posts,
+                        cancel_event=self._scan_cancel_event,
+                        progress_callback=lambda cur, tot: self._emit_post_selection_progress(
+                            0,
+                            cur,
+                            tot,
+                            f"Resolving CoomerFans media ({cur}/{tot} posts)…",
+                        ),
+                    )
+                    if self._scan_cancel_event.is_set():
+                        self._is_post_selection_loading = False
+                        self.postSelectionLoadingChanged.emit()
+                        return
+
                 self._emit_post_selection_progress(
                     0,
                     total_posts_found,

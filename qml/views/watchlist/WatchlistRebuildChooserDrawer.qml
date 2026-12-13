@@ -234,6 +234,65 @@ Item {
                         }
                     }
                 }
+
+                // Option 3: Adopt Pre-Existing Downloads (standardize & skip re-downloading)
+                Rectangle {
+                    objectName: "watchlistAdoptLegacyBtn"
+                    height: 30
+                    implicitWidth: adoptRow.implicitWidth + 20
+                    width: chooserFlow.width > 0 ? Math.min(implicitWidth, chooserFlow.width) : implicitWidth
+                    clip: true
+                    radius: 6
+                    color: adoptMouse.pressed ? "#221608" : (adoptMouse.containsMouse ? "#33220C" : "#1C1408")
+                    border.color: adoptMouse.containsMouse ? "#FBBF24" : "#B45309"
+                    border.width: 1.1
+                    Behavior on color { ColorAnimation { duration: 110 } }
+                    Behavior on border.color { ColorAnimation { duration: 110 } }
+                    scale: adoptMouse.pressed ? 0.94 : (adoptMouse.containsMouse ? 1.03 : 1.0)
+                    transformOrigin: Item.Center
+                    Behavior on scale {
+                        SpringAnimation { spring: 4.5; damping: 0.35; mass: 0.8; epsilon: 0.005 }
+                    }
+
+                    Row {
+                        id: adoptRow
+                        anchors.centerIn: parent
+                        spacing: 5
+                        Text { text: "📥"; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter }
+                        Text {
+                            text: chooserDrawer.view.tr("watchlist_adopt_legacy_btn", "Adopt Existing Downloads...")
+                            font.family: "Segoe UI, sans-serif"
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            color: "#FDE68A"
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
+                            width: Math.min(implicitWidth, chooserFlow.width - 38)
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    MouseArea {
+                        id: adoptMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        ToolTip.visible: containsMouse
+                        ToolTip.delay: 220
+                        ToolTip.text: chooserDrawer.view.tr(
+                            "watchlist_adopt_legacy_tip",
+                            "Scan a folder of files downloaded before Pawchive (UUIDs, *source.mp4, post IDs), standardize them into this creator's library, and skip re-downloading"
+                        )
+                        onClicked: {
+                            chooserDrawer.closeChooser()
+                            chooserDrawer.view.openAdoptLegacyModal(
+                                chooserDrawer.card.artistUserId,
+                                chooserDrawer.card.artistService,
+                                chooserDrawer.card.artistCreatorName || chooserDrawer.card.artistUserId
+                            )
+                        }
+                    }
+                }
             }
         }
     }

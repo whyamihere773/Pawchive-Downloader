@@ -250,13 +250,44 @@ class QueueCloudMixin(AppBridgeSignalsMixin):
                     else:
                         folder_parts.append("Other")
 
-                # Creator subfolder
+                # Creator subfolder (respect Watchlist custom folder & Create Creator Subfolder toggle)
                 creator_clean = FilterEngine.clean_filesystem_text(creator, max_len=80, fallback="") if creator else ""
-                if creator_clean:
+                wl_custom_dir = ""
+                if not self._separate_folders_by_known and service and creator:
+                    try:
+                        for _w in self._watchlist_manager.get_all():
+                            if (
+                                getattr(_w, "custom_folder", False)
+                                and _w.download_dir
+                                and str(_w.service or "").lower() == str(service).lower()
+                                and (
+                                    str(_w.creator_name or "").strip().lower() == str(creator).strip().lower()
+                                    or str(_w.user_id or "").strip().lower() == str(creator).strip().lower()
+                                )
+                            ):
+                                wl_custom_dir = os.path.normpath(_w.download_dir)
+                                break
+                    except Exception:
+                        pass
+                if wl_custom_dir:
+                    folder_parts = [wl_custom_dir]
+                elif creator_clean and getattr(self, "_create_creator_folder", True):
                     if service:
                         folder_parts.append(os.path.basename(pick_creator_folder(os.path.join(*folder_parts), creator_clean, service)))
                     else:
                         folder_parts.append(creator_clean)
+
+                # Date-based subfolder sorting (Year / Month / Year -> Month)
+                cloud_dfm = getattr(self, "_date_folder_mode", "none")
+                if cloud_dfm and cloud_dfm != "none":
+                    from core.downloader_post_layout import resolve_date_folder_parts
+                    from core.filter_options import normalize_post_date_ymd
+                    raw_dt = (item.get("published") or item.get("date") or "") if isinstance(item, dict) else ""
+                    if not raw_dt:
+                        raw_dt = record.get("published") or record.get("date") or ""
+                    ymd = normalize_post_date_ymd(raw_dt, fallback="")
+                    if ymd:
+                        folder_parts.extend(resolve_date_folder_parts(ymd, cloud_dfm))
 
                 # Post subfolder
                 if self._subfolder_per_post and title and title not in ("Cloud File", "Untitled"):

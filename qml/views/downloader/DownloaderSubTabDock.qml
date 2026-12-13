@@ -14,6 +14,7 @@ Rectangle {
     border.width: 1
 
     readonly property bool isCompact: width < 660
+    readonly property bool _noAnim: (typeof appBridge !== "undefined" && appBridge && (appBridge.reducedMotion || appBridge.disableAllAnimations)) ? true : false
 
     readonly property var activeBtn: {
         if (subTabDock.view.currentSubTab === 0) return tabBtn0
@@ -72,14 +73,14 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            scale: tabMouse0.pressed ? 0.93 : (tabMouse0.containsMouse ? 1.025 : 1.0)
+            scale: subTabDock._noAnim ? 1.0 : (tabMouse0.pressed ? 0.93 : (tabMouse0.containsMouse ? 1.025 : 1.0))
             transformOrigin: Item.Center
             Behavior on scale {
                 SpringAnimation { spring: 5.2; damping: 0.32; mass: 0.70; epsilon: 0.005 }
             }
 
             transform: Translate {
-                y: tabMouse0.containsMouse ? -1.0 : 0.0
+                y: subTabDock._noAnim ? 0.0 : (tabMouse0.containsMouse ? -1.0 : 0.0)
                 Behavior on y {
                     SpringAnimation { spring: 4.8; damping: 0.35; mass: 0.75; epsilon: 0.1 }
                 }
@@ -93,7 +94,7 @@ Rectangle {
                     text: "⚡"
                     font.pixelSize: subTabDock.isCompact ? 12 : 13
                     anchors.verticalCenter: parent.verticalCenter
-                    scale: (subTabDock.view.currentSubTab === 0 || tabMouse0.containsMouse) ? 1.15 : 1.0
+                    scale: subTabDock._noAnim ? 1.0 : ((subTabDock.view.currentSubTab === 0 || tabMouse0.containsMouse) ? 1.15 : 1.0)
                     Behavior on scale {
                         SpringAnimation { spring: 5.0; damping: 0.35; mass: 0.7; epsilon: 0.01 }
                     }
@@ -127,14 +128,14 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            scale: tabMouse1.pressed ? 0.93 : (tabMouse1.containsMouse ? 1.025 : 1.0)
+            scale: subTabDock._noAnim ? 1.0 : (tabMouse1.pressed ? 0.93 : (tabMouse1.containsMouse ? 1.025 : 1.0))
             transformOrigin: Item.Center
             Behavior on scale {
                 SpringAnimation { spring: 5.2; damping: 0.32; mass: 0.70; epsilon: 0.005 }
             }
 
             transform: Translate {
-                y: tabMouse1.containsMouse ? -1.0 : 0.0
+                y: subTabDock._noAnim ? 0.0 : (tabMouse1.containsMouse ? -1.0 : 0.0)
                 Behavior on y {
                     SpringAnimation { spring: 4.8; damping: 0.35; mass: 0.75; epsilon: 0.1 }
                 }
@@ -148,7 +149,7 @@ Rectangle {
                     text: "🎯"
                     font.pixelSize: subTabDock.isCompact ? 12 : 13
                     anchors.verticalCenter: parent.verticalCenter
-                    scale: (subTabDock.view.currentSubTab === 1 || tabMouse1.containsMouse) ? 1.15 : 1.0
+                    scale: subTabDock._noAnim ? 1.0 : ((subTabDock.view.currentSubTab === 1 || tabMouse1.containsMouse) ? 1.15 : 1.0)
                     Behavior on scale {
                         SpringAnimation { spring: 5.0; damping: 0.35; mass: 0.7; epsilon: 0.01 }
                     }
@@ -209,14 +210,14 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            scale: tabMouse2.pressed ? 0.93 : (tabMouse2.containsMouse ? 1.025 : 1.0)
+            scale: subTabDock._noAnim ? 1.0 : (tabMouse2.pressed ? 0.93 : (tabMouse2.containsMouse ? 1.025 : 1.0))
             transformOrigin: Item.Center
             Behavior on scale {
                 SpringAnimation { spring: 5.2; damping: 0.32; mass: 0.70; epsilon: 0.005 }
             }
 
             transform: Translate {
-                y: tabMouse2.containsMouse ? -1.0 : 0.0
+                y: subTabDock._noAnim ? 0.0 : (tabMouse2.containsMouse ? -1.0 : 0.0)
                 Behavior on y {
                     SpringAnimation { spring: 4.8; damping: 0.35; mass: 0.75; epsilon: 0.1 }
                 }
@@ -230,7 +231,7 @@ Rectangle {
                     text: "⚙️"
                     font.pixelSize: subTabDock.isCompact ? 12 : 13
                     anchors.verticalCenter: parent.verticalCenter
-                    scale: (subTabDock.view.currentSubTab === 2 || tabMouse2.containsMouse) ? 1.15 : 1.0
+                    scale: subTabDock._noAnim ? 1.0 : ((subTabDock.view.currentSubTab === 2 || tabMouse2.containsMouse) ? 1.15 : 1.0)
                     Behavior on scale {
                         SpringAnimation { spring: 5.0; damping: 0.35; mass: 0.7; epsilon: 0.01 }
                     }
@@ -290,14 +291,14 @@ Rectangle {
             Layout.fillWidth: !subTabDock.view.embeddedInModal
             Layout.fillHeight: true
 
-            scale: tabMouse3.pressed ? 0.93 : (tabMouse3.containsMouse ? 1.025 : 1.0)
+            scale: subTabDock._noAnim ? 1.0 : (tabMouse3.pressed ? 0.93 : (tabMouse3.containsMouse ? 1.025 : 1.0))
             transformOrigin: Item.Center
             Behavior on scale {
                 SpringAnimation { spring: 5.2; damping: 0.32; mass: 0.70; epsilon: 0.005 }
             }
 
             transform: Translate {
-                y: tabMouse3.containsMouse ? -1.0 : 0.0
+                y: subTabDock._noAnim ? 0.0 : (tabMouse3.containsMouse ? -1.0 : 0.0)
                 Behavior on y {
                     SpringAnimation { spring: 4.8; damping: 0.35; mass: 0.75; epsilon: 0.1 }
                 }
@@ -311,7 +312,7 @@ Rectangle {
                     text: "📋"
                     font.pixelSize: subTabDock.isCompact ? 12 : 13
                     anchors.verticalCenter: parent.verticalCenter
-                    scale: (subTabDock.view.currentSubTab === 3 || tabMouse3.containsMouse) ? 1.15 : 1.0
+                    scale: subTabDock._noAnim ? 1.0 : ((subTabDock.view.currentSubTab === 3 || tabMouse3.containsMouse) ? 1.15 : 1.0)
                     Behavior on scale {
                         SpringAnimation { spring: 5.0; damping: 0.35; mass: 0.7; epsilon: 0.01 }
                     }

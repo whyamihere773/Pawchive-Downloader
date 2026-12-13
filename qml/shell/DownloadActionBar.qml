@@ -6,6 +6,7 @@ import QtQuick.Layouts
 Item {
     id: actionBar
     required property var window
+    readonly property bool _noAnim: (typeof appBridge !== "undefined" && appBridge && appBridge.disableAllAnimations) ? true : false
     Layout.fillWidth: true
     Layout.preferredHeight: 52 * actionBar.window.chromeProgress
     visible: actionBar.window.chromeProgress > 0
@@ -52,7 +53,12 @@ Item {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 onWheel: function(event) {
                     var delta = event.angleDelta.y || event.angleDelta.x
-                    actionBarFlickable.flick(delta * 10, 0)
+                    if (actionBar._noAnim) {
+                        var maxX = Math.max(0, actionBarFlickable.contentWidth - actionBarFlickable.width)
+                        actionBarFlickable.contentX = Math.max(0, Math.min(maxX, actionBarFlickable.contentX - (delta / 120.0) * 120))
+                    } else {
+                        actionBarFlickable.flick(delta * 10, 0)
+                    }
                 }
             }
 
@@ -95,7 +101,7 @@ Item {
                 border.width: 1
                 opacity: mainStartBtn.isTelegramBlocked ? 0.45 : (mainStartBtn.isDownloading && !mainStartBtn.hasUrlInput ? 0.7 : 1.0)
 
-                scale: (!mainStartBtn.isTelegramBlocked && (!mainStartBtn.isDownloading || mainStartBtn.hasUrlInput) && startBtnMouse.pressed) ? 0.94 : ((!mainStartBtn.isTelegramBlocked && (!mainStartBtn.isDownloading || mainStartBtn.hasUrlInput) && startBtnMouse.containsMouse) ? 1.03 : 1.0)
+                scale: actionBar._noAnim ? 1.0 : ((!mainStartBtn.isTelegramBlocked && (!mainStartBtn.isDownloading || mainStartBtn.hasUrlInput) && startBtnMouse.pressed) ? 0.94 : ((!mainStartBtn.isTelegramBlocked && (!mainStartBtn.isDownloading || mainStartBtn.hasUrlInput) && startBtnMouse.containsMouse) ? 1.03 : 1.0))
                 transformOrigin: Item.Center
 
                 Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.5 } }
@@ -164,7 +170,7 @@ Item {
                 border.width: isTelegram ? 1.5 : 1
 
                 // Newtonian fluid weight and hydraulic spring
-                scale: selectPostsMouse.pressed ? 0.93 : (selectPostsMouse.containsMouse ? 1.03 : 1.0)
+                scale: actionBar._noAnim ? 1.0 : (selectPostsMouse.pressed ? 0.93 : (selectPostsMouse.containsMouse ? 1.03 : 1.0))
                 transformOrigin: Item.Center
                 Behavior on scale { SpringAnimation { spring: 3.8; damping: 0.32; mass: 1.8 } }
                 Behavior on color { ColorAnimation { duration: 140 } }
@@ -183,13 +189,13 @@ Item {
 
                     SequentialAnimation on opacity {
                         loops: Animation.Infinite
-                        running: selectPostsBtn.isTelegram && !selectPostsBtn.isLoading
+                        running: selectPostsBtn.isTelegram && !selectPostsBtn.isLoading && !actionBar._noAnim
                         NumberAnimation { to: 0.85; duration: 1400; easing.type: Easing.InOutSine }
                         NumberAnimation { to: 0.15; duration: 1400; easing.type: Easing.InOutSine }
                     }
                     SequentialAnimation on scale {
                         loops: Animation.Infinite
-                        running: selectPostsBtn.isTelegram && !selectPostsBtn.isLoading
+                        running: selectPostsBtn.isTelegram && !selectPostsBtn.isLoading && !actionBar._noAnim
                         NumberAnimation { to: 1.03; duration: 1400; easing.type: Easing.InOutSine }
                         NumberAnimation { to: 0.99; duration: 1400; easing.type: Easing.InOutSine }
                     }
@@ -426,7 +432,7 @@ Item {
                 color: cloudBtnMouse.containsMouse ? "#0D3330" : "#0A2825"
                 border.color: "#2DD4BF"
                 border.width: 1
-                scale: cloudBtnMouse.pressed ? 0.95 : (cloudBtnMouse.containsMouse ? 1.03 : 1.0)
+                scale: actionBar._noAnim ? 1.0 : (cloudBtnMouse.pressed ? 0.95 : (cloudBtnMouse.containsMouse ? 1.03 : 1.0))
                 transformOrigin: Item.Center
 
                 Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack; easing.overshoot: 1.5 } }

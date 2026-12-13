@@ -86,8 +86,9 @@ Item {
     property real zoomFactor: 1.0
     property real zoomShown: zoomFactor
     property bool zoomAnimated: true
+    readonly property bool _noAnim: (typeof appBridge !== "undefined" && appBridge && appBridge.disableAllAnimations) ? true : false
     Behavior on zoomShown {
-        enabled: root.zoomAnimated
+        enabled: root.zoomAnimated && !root._noAnim
         SpringAnimation { spring: 4.0; damping: 0.42; mass: 0.9; epsilon: 0.0005 }
     }
     readonly property real minZoom: 0.25
@@ -172,6 +173,7 @@ Item {
             }
         } else if (hasAnimBar) {
             animPaused = !animPaused
+            if (!animPaused && animView) animView.userOverridePlay = true
             osd(animPaused ? "❚❚" : "▶", "")
             poke()
         }
@@ -517,7 +519,8 @@ Item {
         if (!currentItem) return
         rotationSteps = 0
         confirmDelete = false
-        animPaused = false
+        var noAutoplay = (typeof appBridge !== "undefined" && appBridge && appBridge.disableAutoplayMedia) ? true : false
+        animPaused = noAutoplay
         animSpeed = 1.0
         resolvedLocalPath = ""
         streamMediaUrl = ""
@@ -555,7 +558,14 @@ Item {
             if (mediaPlayer.source != url) {
                 mediaPlayer.source = url
             }
-            mediaPlayer.play()
+            if (typeof appBridge !== "undefined" && appBridge && appBridge.muteAllSounds) {
+                audioOutput.muted = true
+            }
+            if (!noAutoplay) {
+                mediaPlayer.play()
+            } else {
+                mediaPlayer.pause()
+            }
         } else {
             releaseMedia()
         }

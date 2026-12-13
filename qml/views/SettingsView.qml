@@ -75,8 +75,13 @@ SmoothFlickable {
 
         if (typeof accountsSection !== "undefined" && accountsSection) {
             var targetY = Math.max(0, Math.min(root.contentHeight - root.height, (subTab0Content ? subTab0Content.y : 0) + accountsSection.y - 10))
-            scrollAnim.to = targetY
-            scrollAnim.restart()
+            if (root.bridge && (root.bridge.smoothScrollingEnabled === false || root.bridge.disableAllAnimations)) {
+                scrollAnim.stop()
+                root.contentY = targetY
+            } else {
+                scrollAnim.to = targetY
+                scrollAnim.restart()
+            }
         }
     }
 
@@ -174,6 +179,11 @@ SmoothFlickable {
 
     onCurrentSubTabChanged: {
         root.contentY = 0
+        if (root.bridge && (root.bridge.reducedMotion || root.bridge.disableAllAnimations)) {
+            tabEntranceOffsetY = 0.0
+            tabEntranceOpacity = 1.0
+            return
+        }
         tabEntranceOffsetY = 14.0
         tabEntranceOpacity = 0.45
         tabEntranceTimer.restart()
@@ -190,6 +200,7 @@ SmoothFlickable {
     }
 
     Behavior on tabEntranceOffsetY {
+        enabled: !(root.bridge && (root.bridge.reducedMotion || root.bridge.disableAllAnimations))
         SpringAnimation {
             spring: 4.2
             damping: 0.38
@@ -199,7 +210,7 @@ SmoothFlickable {
     }
 
     Behavior on tabEntranceOpacity {
-        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: (root.bridge && (root.bridge.reducedMotion || root.bridge.disableAllAnimations)) ? 0 : 220; easing.type: Easing.OutCubic }
     }
 
     // Reactive badges for sub-tabs
@@ -240,6 +251,11 @@ SmoothFlickable {
     property int entranceStage: 0
 
     function triggerEntrance() {
+        if (root.bridge && (root.bridge.reducedMotion || root.bridge.disableAllAnimations)) {
+            entranceStage = 7
+            staggerTimer.stop()
+            return
+        }
         entranceStage = 0
         staggerTimer.restart()
     }
@@ -285,17 +301,13 @@ SmoothFlickable {
         }
 
         // ====================================================================
-        // SUB-TAB 0: ACCOUNTS & SERVICES (Language, Privacy, Vault, Telegram)
+        // SUB-TAB 0: ACCOUNTS & SERVICES (Privacy, Vault, Telegram)
         // ====================================================================
         ColumnLayout {
             id: subTab0Content
             visible: root.currentSubTab === 0
             Layout.fillWidth: true
             spacing: 12
-
-            SettingsLanguageCard {
-                view: root
-            }
 
             SettingsPrivacyCard {
                 view: root
@@ -319,7 +331,10 @@ SmoothFlickable {
             Layout.fillWidth: true
             visible: root.currentSubTab === 1
             active: root.currentSubTab === 1
-            onLoaded: active = true
+            onLoaded: {
+                active = true
+                if (root.bridge && root.bridge.disableAllAnimations && item) root.bridge.syncDisabledAnimationsFor(item)
+            }
             sourceComponent: Component {
                 SettingsNetworkTab {
                     view: root
@@ -335,7 +350,10 @@ SmoothFlickable {
             Layout.fillWidth: true
             visible: root.currentSubTab === 2
             active: root.currentSubTab === 2
-            onLoaded: active = true
+            onLoaded: {
+                active = true
+                if (root.bridge && root.bridge.disableAllAnimations && item) root.bridge.syncDisabledAnimationsFor(item)
+            }
             sourceComponent: Component {
                 SettingsStorageTab {
                     view: root
@@ -351,9 +369,31 @@ SmoothFlickable {
             Layout.fillWidth: true
             visible: root.currentSubTab === 3
             active: root.currentSubTab === 3
-            onLoaded: active = true
+            onLoaded: {
+                active = true
+                if (root.bridge && root.bridge.disableAllAnimations && item) root.bridge.syncDisabledAnimationsFor(item)
+            }
             sourceComponent: Component {
                 SettingsAiTab {
+                    view: root
+                }
+            }
+        }
+
+        // ====================================================================
+        // SUB-TAB 4: ACCESSIBILITY (Scrolling & Motion, Language & Display, Tabs)
+        // ====================================================================
+        Loader {
+            id: subTab4Loader
+            Layout.fillWidth: true
+            visible: root.currentSubTab === 4
+            active: root.currentSubTab === 4
+            onLoaded: {
+                active = true
+                if (root.bridge && root.bridge.disableAllAnimations && item) root.bridge.syncDisabledAnimationsFor(item)
+            }
+            sourceComponent: Component {
+                SettingsAccessibilityTab {
                     view: root
                 }
             }

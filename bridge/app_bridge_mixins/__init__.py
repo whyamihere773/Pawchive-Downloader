@@ -1,6 +1,7 @@
 """Modular domain mixins composed by bridge.app_bridge.AppBridge."""
 
 from bridge.app_bridge_mixins.signals_mixin import AppBridgeSignalsMixin
+from bridge.app_bridge_mixins.accessibility_mixin import AccessibilityMixin
 from bridge.app_bridge_mixins.settings_props_core import SettingsPropsCoreMixin
 from bridge.app_bridge_mixins.settings_props_extended import SettingsPropsExtendedMixin
 from bridge.app_bridge_mixins.settings_props_misc import SettingsPropsMiscMixin
@@ -20,6 +21,7 @@ from bridge.app_bridge_mixins.watchlist_rebuild_mixin import WatchlistRebuildMix
 from bridge.app_bridge_mixins.watchlist_layout_mixin import WatchlistLayoutMixin
 from bridge.app_bridge_mixins.watchlist_entries_mixin import WatchlistEntriesMixin
 from bridge.app_bridge_mixins.watchlist_folders_mixin import WatchlistFoldersMixin
+from bridge.app_bridge_mixins.watchlist_profile_mixin import WatchlistProfileMixin
 from bridge.app_bridge_mixins.vault_pool_scheduler_mixin import VaultPoolSchedulerMixin
 from bridge.app_bridge_mixins.gallery_explorer_mixin import GalleryExplorerMixin
 from bridge.app_bridge_mixins.gallery_rename_mixin import GalleryRenameMixin
@@ -28,6 +30,7 @@ from bridge.app_bridge_mixins.gallery_safety_sort_mixin import GallerySafetySort
 
 __all__ = [
     "AppBridgeSignalsMixin",
+    "AccessibilityMixin",
     "SettingsPropsCoreMixin",
     "SettingsPropsExtendedMixin",
     "SettingsPropsMiscMixin",
@@ -47,6 +50,7 @@ __all__ = [
     "WatchlistLayoutMixin",
     "WatchlistEntriesMixin",
     "WatchlistFoldersMixin",
+    "WatchlistProfileMixin",
     "VaultPoolSchedulerMixin",
     "GalleryExplorerMixin",
     "GalleryRenameMixin",

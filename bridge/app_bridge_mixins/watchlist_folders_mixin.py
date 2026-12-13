@@ -92,6 +92,20 @@ class WatchlistFoldersMixin(AppBridgeSignalsMixin):
             return {"ok": False}
         eff = self._get_effective_watchlist_options(entry)
         entry_opts = getattr(entry, "options", None) or {}
+        use_exact = False
+        if bool(getattr(entry, "custom_folder", False)) and entry.download_dir:
+            from core.filter_engine import FilterEngine
+            from core.text_utils import strip_creator_handle
+            clean_c = FilterEngine.clean_filesystem_text(entry.creator_name or entry.user_id, max_len=80, fallback="creator")
+            bare_c = FilterEngine.clean_filesystem_text(strip_creator_handle(entry.creator_name or entry.user_id), max_len=80, fallback="creator")
+            base_name = os.path.basename(os.path.normpath(entry.download_dir))
+            is_std_name = (
+                is_creator_folder(base_name, clean_c, entry.service)
+                or (entry.service and base_name.lower().startswith(f"{clean_c.lower()} ["))
+                or (bare_c and is_creator_folder(base_name, bare_c, entry.service))
+                or (bare_c and entry.service and base_name.lower().startswith(f"{bare_c.lower()} ["))
+            )
+            use_exact = not is_std_name
         return {
             "ok": True,
             "userId": entry.user_id,
@@ -101,20 +115,29 @@ class WatchlistFoldersMixin(AppBridgeSignalsMixin):
             "downloadDir": entry.download_dir or "",
             "resolvedDir": self.resolve_artist_download_dir(entry),
             "customFolder": bool(getattr(entry, "custom_folder", False)),
+            "useExactFolder": bool(use_exact),
             "autoCheck": bool(entry.auto_check),
             "lastPostDate": entry.last_post_date or "",
             "useCustomSettings": bool(entry_opts.get("use_custom_settings", False)),
             "options": eff.to_dict(),
+            "username": str(getattr(entry, "username", "") or ""),
+            "avatarPath": str(getattr(entry, "avatar_path", "") or ""),
+            "socialLinks": list(getattr(entry, "social_links", None) or []),
+            "actors": list(getattr(entry, "actors", None) or []),
+            "secondarySources": list(getattr(entry, "secondary_sources", None) or []),
+            "profileNotes": str(getattr(entry, "profile_notes", "") or ""),
         }
 
     @Slot(str, str, str, result=str)
     @Slot(str, str, str, bool, result=str)
+    @Slot(str, str, str, bool, bool, result=str)
     def previewWatchlistResolvedFolder(
         self,
         userId: str,
         service: str,
         rawFolder: str,
         allowEmptyLeaf: bool = False,
+        exactFolder: bool = False,
     ) -> str:
         """Preview which folder path Watchlist will create/use for the given input."""
         entry = self._watchlist_manager._find(userId, service)
@@ -128,14 +151,26 @@ class WatchlistFoldersMixin(AppBridgeSignalsMixin):
             )
             base_dir = self._download_dir or os.path.join(os.path.expanduser("~"), "Downloads", "KemonoDownloads")
             return pick_creator_folder(base_dir, clean_c, entry.service)
-        return self.resolve_explicit_watch_folder(entry, raw, allow_empty_leaf=bool(allowEmptyLeaf))
+        return self.resolve_explicit_watch_folder(
+            entry,
+            raw,
+            allow_empty_leaf=bool(allowEmptyLeaf),
+            exact_folder=bool(exactFolder),
+        )
 
     @Slot(str, str, str, result="QVariantMap")
-    def browseFolderForWatchlistSettings(self, userId: str, service: str, currentDir: str = "") -> dict:
+    @Slot(str, str, str, bool, result="QVariantMap")
+    def browseFolderForWatchlistSettings(
+        self,
+        userId: str,
+        service: str,
+        currentDir: str = "",
+        exactFolder: bool = False,
+    ) -> dict:
         """Open directory picker for Watchlist entry settings modal without committing yet."""
         entry = self._watchlist_manager._find(userId, service)
         if not entry:
-            return {"picked": "", "resolved": "", "isLeaf": False}
+            return {"picked": "", "resolved": "", "isLeaf": False, "canUseExact": False}
         initial = (
             currentDir
             if (currentDir and os.path.exists(currentDir))
@@ -147,11 +182,17 @@ class WatchlistFoldersMixin(AppBridgeSignalsMixin):
             initial or os.path.expanduser("~"),
         )
         if not chosen:
-            return {"picked": "", "resolved": "", "isLeaf": False}
+            return {"picked": "", "resolved": "", "isLeaf": False, "canUseExact": False}
         norm_picked = os.path.normpath(chosen)
-        resolved = self.resolve_explicit_watch_folder(entry, norm_picked, allow_empty_leaf=True)
+        resolved = self.resolve_explicit_watch_folder(
+            entry,
+            norm_picked,
+            allow_empty_leaf=True,
+            exact_folder=bool(exactFolder),
+        )
         is_leaf = self._norm_path_key(norm_picked) == self._norm_path_key(resolved)
-        return {"picked": norm_picked, "resolved": resolved, "isLeaf": bool(is_leaf)}
+        can_exact = not self._is_protected_or_root_dir(norm_picked)
+        return {"picked": norm_picked, "resolved": resolved, "isLeaf": bool(is_leaf), "canUseExact": bool(can_exact)}
 
     @Slot(str, str, "QVariantMap", result="QVariantMap")
     def saveWatchlistEntrySettings(self, userId: str, service: str, settings: dict) -> dict:
@@ -232,7 +273,13 @@ class WatchlistFoldersMixin(AppBridgeSignalsMixin):
                     resolved_out = self.resolve_artist_download_dir(entry)
             else:
                 picked_as_leaf = bool(data.get("pickedAsLeaf", False))
-                resolved = self.resolve_explicit_watch_folder(entry, raw_dir, allow_empty_leaf=picked_as_leaf)
+                use_exact_folder = bool(data.get("useExactFolder", False))
+                resolved = self.resolve_explicit_watch_folder(
+                    entry,
+                    raw_dir,
+                    allow_empty_leaf=picked_as_leaf,
+                    exact_folder=use_exact_folder,
+                )
                 old_key = self._norm_path_key(entry.download_dir) if entry.download_dir else ""
                 new_key = self._norm_path_key(resolved)
                 prompt_move = bool(data.get("promptMoveIfNeeded", True)) and not conflict_bids
@@ -258,6 +305,25 @@ class WatchlistFoldersMixin(AppBridgeSignalsMixin):
                 resolved_out = resolved
         else:
             resolved_out = self.resolve_artist_download_dir(entry)
+
+        if any(k in data for k in ("username", "avatarPath", "socialLinks", "actors", "secondarySources", "profileNotes")):
+            self._watchlist_manager.update_profile(
+                userId,
+                service,
+                username=data.get("username") if "username" in data else None,
+                avatar_path=data.get("avatarPath") if "avatarPath" in data else None,
+                social_links=data.get("socialLinks") if "socialLinks" in data else None,
+                actors=data.get("actors") if "actors" in data else None,
+                secondary_sources=data.get("secondarySources") if "secondarySources" in data else None,
+                profile_notes=data.get("profileNotes") if "profileNotes" in data else None,
+            )
+            if "actors" in data and hasattr(self, "_get_actor_registry"):
+                from core.actor_registry import normalize_actor_list
+                reg = self._get_actor_registry()
+                for aname in normalize_actor_list(data.get("actors") or []):
+                    if reg.get_actor(aname) is None:
+                        reg.upsert_actor(aname)
+                self.actorsChanged.emit()
 
         self._watchlist_model.update_new_counts()
         self._watchlist_model.refresh()
@@ -290,7 +356,8 @@ class WatchlistFoldersMixin(AppBridgeSignalsMixin):
         return {"ok": True, "resolvedDir": resolved_out, "movePrompt": move_prompt}
 
     @Slot(str, str, str)
-    def setWatchlistDownloadDir(self, userId: str, service: str, download_dir: str):
+    @Slot(str, str, str, bool)
+    def setWatchlistDownloadDir(self, userId: str, service: str, download_dir: str, exact_folder: bool = False):
         """Set or update the custom download directory for a watchlist artist."""
         entry = self._watchlist_manager._find(userId, service)
         if not entry:
@@ -303,7 +370,9 @@ class WatchlistFoldersMixin(AppBridgeSignalsMixin):
                 self._watchlist_model.refresh()
                 self.watchlistChanged.emit()
             return
-        resolved = self.resolve_explicit_watch_folder(entry, raw, allow_empty_leaf=False)
+        resolved = self.resolve_explicit_watch_folder(
+            entry, raw, allow_empty_leaf=False, exact_folder=bool(exact_folder)
+        )
         try:
             os.makedirs(resolved, exist_ok=True)
         except OSError:

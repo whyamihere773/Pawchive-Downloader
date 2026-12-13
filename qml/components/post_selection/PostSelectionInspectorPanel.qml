@@ -58,9 +58,10 @@ Rectangle {
 
         ScrollBar.vertical: ScrollBar {
             id: inspectorScrollBar
-            active: inspectorFlickable.moving || inspectorFlickable.flicking || inspectorWheelAnim.running || inspectorScrollHover.hovered
-            policy: ScrollBar.AsNeeded
-            width: 7
+            readonly property bool _always: (typeof appBridge !== "undefined" && appBridge && appBridge.alwaysShowScrollbars) ? true : false
+            active: _always || inspectorFlickable.moving || inspectorFlickable.flicking || inspectorWheelAnim.running || inspectorScrollHover.hovered
+            policy: _always ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+            width: _always ? 9 : 7
             HoverHandler { id: inspectorScrollHover }
             contentItem: Rectangle {
                 implicitWidth: 7

@@ -73,14 +73,24 @@ def infer_folder_layout_overrides(artist_dir: str) -> Dict[str, Any]:
     ]
 
     # 1. Detect Date Folder Sorting (`year_month`, `month`, `year`, or `none`)
+    def _dir_non_empty(path: str) -> bool:
+        try:
+            with os.scandir(path) as it:
+                return any(True for _ in it)
+        except OSError:
+            return False
+
     year_dirs = [d for d in top_dirs if _YEAR_DIR_RE.match(d.name)]
     ym_dirs = [d for d in top_dirs if _YEAR_MONTH_DIR_RE.match(d.name)]
     content_roots: List[str] = []
 
-    if ym_dirs and len(ym_dirs) >= max(1, len(top_dirs) // 3):
+    has_real_ym = bool(ym_dirs and (len(ym_dirs) >= 2 or any(_dir_non_empty(d.path) for d in ym_dirs)))
+    has_real_year = bool(year_dirs and (len(year_dirs) >= 2 or any(_dir_non_empty(d.path) for d in year_dirs)))
+
+    if has_real_ym:
         overrides["date_folder_mode"] = "month"
         content_roots = [d.path for d in ym_dirs[:8]]
-    elif year_dirs and len(year_dirs) >= max(1, len(top_dirs) // 3):
+    elif has_real_year:
         saw_month_sub = False
         sub_roots: List[str] = []
         for yd in year_dirs[:6]:
@@ -97,7 +107,6 @@ def infer_folder_layout_overrides(artist_dir: str) -> Dict[str, Any]:
         overrides["date_folder_mode"] = "year_month" if saw_month_sub else "year"
         content_roots = sub_roots or [d.path for d in year_dirs[:6]]
     else:
-        overrides["date_folder_mode"] = "none"
         content_roots = [artist_dir]
 
     # 2. Inspect content roots for `group_file_type`, `subfolder_per_post`, and `date_prefix`
@@ -203,6 +212,11 @@ def infer_folder_layout_overrides(artist_dir: str) -> Dict[str, Any]:
             elif webp_cnt == 0:
                 overrides["compress_to_webp"] = False
 
+    if "date_folder_mode" not in overrides and (sampled_files or top_media_files or saw_post_info):
+        # Only infer flat/no-date layout when actual media or post metadata exists directly at root;
+        # avoid wiping the user's global Year/Month setting on empty or custom-shortcut folders.
+        overrides["date_folder_mode"] = "none"
+
     if saw_post_info:
         overrides["save_post_metadata"] = True
 
@@ -246,6 +260,7 @@ def resolve_homogeneous_creator_context(
     watchlist_manager=None,
     explicit_local_dirs: Optional[List[str]] = None,
     create_creator_folder: bool = True,
+    apply_global_settings: bool = True,
 ) -> Dict[str, Any]:
     """Locate a creator's existing directory on disk and construct homogeneous `FilterOptions`."""
     from core.filter_engine import FilterEngine
@@ -325,12 +340,13 @@ def resolve_homogeneous_creator_context(
     has_explicit_custom = False
     if isinstance(saved_opts, dict) and saved_opts:
         has_explicit_custom = bool(saved_opts.get("use_custom_settings"))
-        merged_saved = dict(saved_opts)
-        merged_saved.pop("use_custom_settings", None)
-        # Never carry over transient page/date bounds when syncing full missing/mismatched state
-        for k_skip in ("date_after", "date_before", "page_start", "page_end", "force_redownload"):
-            merged_saved.pop(k_skip, None)
-        opts_dict.update(merged_saved)
+        if has_explicit_custom or not apply_global_settings:
+            merged_saved = dict(saved_opts)
+            merged_saved.pop("use_custom_settings", None)
+            # Never carry over transient page/date bounds when syncing full missing/mismatched state
+            for k_skip in ("date_after", "date_before", "page_start", "page_end", "force_redownload"):
+                merged_saved.pop(k_skip, None)
+            opts_dict.update(merged_saved)
 
     if on_disk:
         inferred = infer_folder_layout_overrides(artist_dir)

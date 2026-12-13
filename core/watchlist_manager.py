@@ -194,6 +194,8 @@ class WatchlistManager(WatchlistStorageMixin, WatchlistPostsMixin):
             self.save(existing)
             return False
         else:
+            from core.folder_naming import extract_creator_handle
+            auto_handle = extract_creator_handle(creator_name)
             entry = WatchlistEntry(
                 url=url,
                 service=service,
@@ -211,6 +213,7 @@ class WatchlistManager(WatchlistStorageMixin, WatchlistPostsMixin):
                 cached_new_posts=[],
                 cutoff_day_ids=[str(last_post_id)] if last_post_id else [],
                 is_favorite=bool(is_favorite),
+                username=auto_handle,
             )
             self.entries.insert(0, entry)
             self._adopt(entry, at_head=True)
@@ -614,4 +617,59 @@ class WatchlistManager(WatchlistStorageMixin, WatchlistPostsMixin):
                 return False
             existing.ignored_post_ids = []
         self.save(existing)
+        return True
+
+    def update_profile(
+        self,
+        user_id: str,
+        service: str,
+        *,
+        username: Optional[str] = None,
+        avatar_path: Optional[str] = None,
+        social_links: Optional[List[Any]] = None,
+        actors: Optional[List[Any]] = None,
+        secondary_sources: Optional[List[Any]] = None,
+        profile_notes: Optional[str] = None,
+    ) -> bool:
+        """Update creator profile enrichment fields (handle, portrait, socials, actors, fallback sources)."""
+        from core.actor_registry import (
+            normalize_actor_list,
+            normalize_secondary_sources,
+            normalize_social_links,
+        )
+        with self._lock:
+            existing = self._find(user_id, service)
+            if not existing:
+                return False
+            if username is not None:
+                clean_u = str(username or "").strip().lstrip("@")
+                existing.username = clean_u
+                # Keep creator_name disambiguated with (@handle) if user supplied a handle
+                if clean_u:
+                    from core.folder_naming import extract_creator_handle
+                    if not extract_creator_handle(existing.creator_name):
+                        from core.text_utils import format_creator_display_name
+                        existing.creator_name = format_creator_display_name(existing.creator_name, clean_u) or existing.creator_name
+            if avatar_path is not None:
+                raw_av = str(avatar_path or "").replace("file:///", "").replace("file://", "").strip()
+                if raw_av and not raw_av.lower().startswith(("http://", "https://")):
+                    raw_av = os.path.normpath(raw_av)
+                existing.avatar_path = raw_av
+            if social_links is not None:
+                existing.social_links = normalize_social_links(social_links)
+            if actors is not None:
+                existing.actors = normalize_actor_list(actors)
+            if secondary_sources is not None:
+                existing.secondary_sources = normalize_secondary_sources(
+                    secondary_sources, primary_url=existing.url
+                )
+            if profile_notes is not None:
+                existing.profile_notes = str(profile_notes or "").strip()
+            cname = existing.creator_name
+        self.save(existing)
+        logger.info(
+            f"Watchlist: updated profile/sources for {cname!r} [{service}] "
+            f"(socials={len(existing.social_links)}, actors={len(existing.actors)}, sources={len(existing.secondary_sources)}).",
+            category="watchlist",
+        )
         return True

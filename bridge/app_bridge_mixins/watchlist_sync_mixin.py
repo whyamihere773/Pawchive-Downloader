@@ -302,7 +302,8 @@ class WatchlistSyncMixin(AppBridgeSignalsMixin):
         r"""
         Resolves a selected or configured folder to ensure it points directly to the creator's folder:
         - If folder basename already matches creator or creator [service], return folder as-is.
-        - If an existing subfolder matching the creator exists inside folder, return that subfolder.
+        - If folder already looks like a single creator's content folder (e.g. has 2021/2022/2023 year
+          subfolders or dated post folders) and is not a global root, return folder as-is.
         - Otherwise, if folder is a parent directory (e.g. D:\Archive), assign folder/creator [service].
         """
         from core.filter_engine import FilterEngine
@@ -320,6 +321,8 @@ class WatchlistSyncMixin(AppBridgeSignalsMixin):
         if bare_c and bare_c.lower() != clean_c.lower():
             if is_creator_folder(base, bare_c, service) or (service and base.lower().startswith(f"{bare_c.lower()} [")):
                 return folder
+        if not self._is_protected_or_root_dir(folder) and self._looks_like_creator_content_dir(folder, creator_name, service):
+            return folder
         return pick_creator_folder(folder, clean_c, service)
 
     @staticmethod
@@ -349,6 +352,61 @@ class WatchlistSyncMixin(AppBridgeSignalsMixin):
             ] if r
         ]
 
+    def _is_protected_or_root_dir(self, folder: str) -> bool:
+        """Return True if `folder` is a drive root or one of the global/shared download roots."""
+        if not folder:
+            return True
+        norm_folder = os.path.normpath(folder)
+        abs_folder = os.path.abspath(norm_folder)
+        if os.path.dirname(abs_folder) == abs_folder:
+            return True
+        folder_key = self._norm_path_key(norm_folder).rstrip("\\/")
+        root_keys = {self._norm_path_key(r).rstrip("\\/") for r in self._protected_root_dirs()}
+        return folder_key in root_keys
+
+    def _looks_like_creator_content_dir(self, folder: str, creator_name: str = "", service: str = "") -> bool:
+        """Return True if an existing non-root folder already holds a creator's organized posts
+        (e.g. 4-digit year folders like 2021/2022/2023, YYYY-MM folders, [YYYY-MM-DD] post folders,
+        or post_info.txt) rather than being a multi-creator container directory."""
+        if not folder or not os.path.isdir(folder):
+            return False
+        from core.filter_engine import FilterEngine
+        clean_c = FilterEngine.clean_filesystem_text(creator_name, max_len=80, fallback="") if creator_name else ""
+        try:
+            entries = list(os.scandir(folder))
+        except OSError:
+            return False
+        if not entries:
+            return False
+
+        year_re = re.compile(r"^(?:19\d\d|20\d\d)(?:-(?:0[1-9]|1[0-2]))?$")
+        dated_post_re = re.compile(r"^\[\d{4}-\d{2}-\d{2}\]\s+.+")
+        service_tag_re = re.compile(r"\s+\[[A-Za-z0-9._\-]+\]$")
+
+        has_year_or_dated = False
+        unrelated_creator_dirs = 0
+        for e in entries:
+            name = e.name
+            if e.is_file(follow_symlinks=False):
+                if name.lower() == "post_info.txt":
+                    has_year_or_dated = True
+            elif e.is_dir(follow_symlinks=False):
+                if year_re.match(name) or dated_post_re.match(name):
+                    has_year_or_dated = True
+                elif service_tag_re.search(name):
+                    is_same = bool(
+                        clean_c and (
+                            is_creator_folder(name, clean_c, service)
+                            or (service and name.lower().startswith(f"{clean_c.lower()} ["))
+                        )
+                    )
+                    if not is_same:
+                        unrelated_creator_dirs += 1
+
+        if unrelated_creator_dirs >= 2:
+            return False
+        return has_year_or_dated
+
     def resolve_explicit_watch_folder(
         self,
         entry=None,
@@ -357,12 +415,16 @@ class WatchlistSyncMixin(AppBridgeSignalsMixin):
         creator_name: str = "",
         service: str = "",
         allow_empty_leaf: bool = False,
+        exact_folder: bool = False,
     ) -> str:
         """Resolve an explicitly chosen/typed Watchlist folder path.
 
-        If the user picks a shallower parent folder (e.g. D:/cg2 when old was D:/cg2/21),
-        automatically resolves to `<folder>/<Creator [service]>` instead of downloading loose
-        or nowhere.
+        - When `exact_folder=True`, uses `folder` directly (as long as it is not a drive root
+          or global download root) without appending `<Creator [service]>`.
+        - When `folder` already contains a creator's year/month/dated-post layout, uses `folder`
+          directly instead of nesting a duplicate `<Creator [service]>` subfolder inside it.
+        - Otherwise, if the user picks a shared parent container (e.g. D:/Archive), automatically
+          resolves to `<folder>/<Creator [service]>`.
         """
         raw = (folder or "").strip()
         if not raw:
@@ -376,21 +438,23 @@ class WatchlistSyncMixin(AppBridgeSignalsMixin):
         )
         svc = service or (getattr(entry, "service", "") if entry else "") or ""
 
+        if exact_folder and not self._is_protected_or_root_dir(norm_folder):
+            return norm_folder
+
+        if not self._is_protected_or_root_dir(norm_folder) and self._looks_like_creator_content_dir(norm_folder, cname, svc):
+            return norm_folder
+
         if allow_empty_leaf and os.path.isdir(norm_folder):
             try:
                 is_empty = not os.listdir(norm_folder)
             except OSError:
                 is_empty = False
             if is_empty:
-                folder_key = self._norm_path_key(norm_folder).rstrip("\\/")
-                abs_folder = os.path.abspath(norm_folder)
-                is_drive_root = os.path.dirname(abs_folder) == abs_folder
-                root_keys = {self._norm_path_key(r).rstrip("\\/") for r in self._protected_root_dirs()}
                 existing_dirs = []
                 if entry:
                     existing_dirs = [entry.download_dir, *(getattr(entry, "download_dirs", None) or [])]
                 is_ancestor_of_old = any(self._is_ancestor_dir(norm_folder, d) for d in existing_dirs if d)
-                if not is_drive_root and folder_key not in root_keys and not is_ancestor_of_old:
+                if not self._is_protected_or_root_dir(norm_folder) and not is_ancestor_of_old:
                     return norm_folder
 
         return self.resolve_artist_download_dir_for_folder(norm_folder, cname, svc)
