@@ -779,29 +779,13 @@ class LinkVaultManager:
             return "dead"
 
         try:
-            # 1. Pixeldrain API check
-            if "pixeldrain.com" in url:
-                m = re.search(r'pixeldrain\.com/(?:u/|l/|api/file/)([a-zA-Z0-9_\-]+)', url)
-                if m:
-                    file_id = m.group(1)
-                    api_url = f"https://pixeldrain.com/api/file/{file_id}/info"
-                    r = requests.get(api_url, timeout=6)
-                    if r.status_code == 200 and r.json().get("success") is True:
-                        return "alive"
-                    elif r.status_code == 404:
-                        return "dead"
-
-            # 2. GoFile API check
-            if "gofile.io" in url:
-                m = re.search(r'gofile\.io/(?:d/|#)([a-zA-Z0-9_\-]+)', url)
-                if m:
-                    content_id = m.group(1)
-                    api_url = f"https://api.gofile.io/contents/{content_id}"
-                    r = requests.get(api_url, timeout=6)
-                    if r.status_code == 200 and r.json().get("status") == "ok":
-                        return "alive"
-                    elif r.status_code in (404, 400):
-                        return "dead"
+            # 1. Cloud hosts with their own health check (Pixeldrain, Gofile, Google Drive, Dropbox,
+            #    OneDrive, Proton…) — any provider registered in services/cloud_providers
+            from services.cloud_providers import cloud_provider_registry
+            from services.cloud_providers.base import CloudProvider
+            provider = cloud_provider_registry.resolve(url)
+            if provider is not None and type(provider).probe is not CloudProvider.probe:
+                return provider.probe(url)
 
             # 3. MEGA API check (a HEAD request on a MEGA page always answers 200)
             if "mega.nz" in url or "mega.co.nz" in url:

@@ -391,6 +391,16 @@ class PostSelectionMixin(AppBridgeSignalsMixin):
 
         parsed = KemonoURLParser.parse(url_input)
         if not parsed.is_valid:
+            sign_in = self._sign_in_link_message(url_input)
+            if sign_in:
+                self.postSelectionError.emit(sign_in)
+                return
+            split = getattr(self, "_split_cloud_urls", None)
+            cloud_urls = split(url_input)[0] if callable(split) else []
+            if cloud_urls:
+                # Gofile / Drive / Dropbox / OneDrive / MEGA / Pixeldrain / Proton: pick files, folder by folder
+                self._open_cloud_selection(cloud_urls)
+                return
             self.postSelectionError.emit(parsed.error_msg or "Invalid URL")
             return
         if self._refuse_if_disabled(url_input):

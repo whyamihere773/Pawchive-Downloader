@@ -15,6 +15,9 @@ Item {
     property bool fromFavoritesBrowser: false
     signal backToFavoritesRequested()
     property string creatorName: ""
+    property bool streaming: false          // a cloud link is still being read: cards keep arriving
+    property string streamStatus: ""        // "Reading… N files so far" / preview messages
+    property alias cloudFilesModel: postFilesModel   // the open card's files (for PostSelectionCloudSupport)
     property var allPosts: []
     property var filteredPosts: []
     property string searchFilter: ""
@@ -172,6 +175,9 @@ Item {
     }
 
     function isViewableFile(item) {
+        // Files listed from a cloud link are fetched on demand (cloudSupport) before they can be shown
+        if (!item) return false
+        if (!item.url && !item.previewUrl && !item.thumbnail && !item.cloud_preview) return false
         var mt = _mediaType(item)
         return mt === "image" || mt === "video" || mt === "audio"
     }
@@ -253,6 +259,108 @@ Item {
         activeSessionKey = key
     }
 
+    // One card for the grid (also used when cards are added while a cloud link is still being read)
+    function _makePost(p, savedPosts) {
+        var pid = String(p.id || "")
+        var pProv = String(p.provider_id || "")
+        var pUrl = String(p.url || "")
+        var pIsUnimp = !!p.is_unimported
+        var savedPost = (savedPosts && pid && savedPosts.hasOwnProperty(pid)) ? savedPosts[pid] : null
+        var filesList = []
+        if (p.files && p.files.length) {
+            for (var f = 0; f < p.files.length; f++) {
+                var fileItem = p.files[f]
+                var fExt = _fileExt(fileItem)
+                var fType = _mediaType(fileItem)
+                var fLoop = isGifFile(fileItem)
+                var thumbUrl = String(fileItem.thumbnail || fileItem.thumbnail_url || "")
+                var prevUrl = String(fileItem.previewUrl || thumbUrl)
+                if (fType === "image") {
+                    if (prevUrl && prevUrl.indexOf("/thumbnail/data/") === -1 && prevUrl.indexOf("/data/") !== -1) {
+                        prevUrl = prevUrl.replace("/data/", "/thumbnail/data/")
+                    }
+                    if (thumbUrl && thumbUrl.indexOf("/thumbnail/data/") === -1 && thumbUrl.indexOf("/data/") !== -1) {
+                        thumbUrl = thumbUrl.replace("/data/", "/thumbnail/data/")
+                    }
+                }
+                var fp = String(fileItem.path || fileItem.url || f)
+                var fileSel = fileItem.selected !== undefined ? !!fileItem.selected : true
+                if (savedPost && savedPost.hasFiles && savedPost.files && savedPost.files.hasOwnProperty(fp)) {
+                    fileSel = !!savedPost.files[fp]
+                }
+                filesList.push({
+                    name: String(fileItem.name || "attachment"),
+                    path: String(fileItem.path || ""),
+                    url: String(fileItem.url || ""),
+                    thumbnail: thumbUrl,
+                    previewUrl: prevUrl,
+                    thumbnail_url: thumbUrl,
+                    ext: fExt,
+                    media_type: fType,
+                    is_loop: fLoop,
+                    file_size: Number(fileItem.file_size || fileItem.size || 0),
+                    provider_id: String(fileItem.provider_id || pProv),
+                    postUrl: String(fileItem.postUrl || pUrl),
+                    postId: String(fileItem.postId || pid),
+                    cloud_preview: !!fileItem.cloud_preview,
+                    is_main: !!fileItem.is_main,
+                    selected: fileSel
+                })
+            }
+        }
+        var totalF = filesList.length || p.fileCount || 0
+        var selF = 0
+        if (filesList.length > 0) {
+            for (var sf = 0; sf < filesList.length; sf++) {
+                if (filesList[sf].selected) selF++
+            }
+        } else {
+            selF = p.selected !== false ? totalF : 0
+        }
+        var pIsLocked = !!p.is_locked
+        var defaultPostSel = pIsLocked ? false : ((filesList.length > 0) ? ((selF > 0) && (p.selected !== false)) : (p.selected !== false))
+        var isPostSel = pIsLocked ? false : (savedPost ? (!!savedPost.selected && (filesList.length === 0 || selF > 0)) : defaultPostSel)
+        if (pIsLocked) {
+            selF = 0
+        } else if (filesList.length === 0) {
+            selF = isPostSel ? totalF : 0
+        }
+        var pThumb = String(p.thumbnail || "")
+        if (pThumb && pThumb.indexOf("/thumbnail/data/") === -1 && pThumb.indexOf("/data/") !== -1 && _extractExt(pThumb) !== ".mp4" && _extractExt(pThumb) !== ".webm") {
+            pThumb = pThumb.replace("/data/", "/thumbnail/data/")
+        }
+        var pHasVideo = !!p.hasVideo
+        var pHasGif = !!p.hasGif
+        if (!pHasVideo || !pHasGif) {
+            for (var pfIdx = 0; pfIdx < filesList.length; pfIdx++) {
+                if (filesList[pfIdx].media_type === "video") pHasVideo = true
+                if (filesList[pfIdx].is_loop || filesList[pfIdx].ext === ".gif") pHasGif = true
+            }
+        }
+        return {
+            id: pid,
+            title: p.title || "Untitled Post",
+            content: p.content || "",
+            published: p.published || "",
+            thumbnail: pThumb,
+            fileCount: totalF,
+            selectedFileCount: selF,
+            files: filesList,
+            selected: isPostSel,
+            provider_id: pProv,
+            url: pUrl,
+            is_dm: !!p.is_dm,
+            is_unimported: pIsUnimp,
+            hasVideo: pHasVideo,
+            hasGif: pHasGif,
+            is_locked: pIsLocked,
+            is_downloadable: !pIsLocked,
+            access_state: String(p.access_state || (pIsLocked ? "locked_login" : "free")),
+            access_label: String(p.access_label || (pIsLocked ? "Locked" : "")),
+            access_tooltip: String(p.access_tooltip || "")
+        }
+    }
+
     function openModal(posts, creator, totalCount) {
         if (isOpen && allPosts && allPosts.length > 0) {
             _saveCurrentSessionState()
@@ -269,104 +377,7 @@ Item {
         var list = []
         if (posts && posts.length) {
             for (var i = 0; i < posts.length; i++) {
-                var p = posts[i]
-                var pid = String(p.id || "")
-                var pProv = String(p.provider_id || "")
-                var pUrl = String(p.url || "")
-                var pIsUnimp = !!p.is_unimported
-                var savedPost = (savedPosts && pid && savedPosts.hasOwnProperty(pid)) ? savedPosts[pid] : null
-                var filesList = []
-                if (p.files && p.files.length) {
-                    for (var f = 0; f < p.files.length; f++) {
-                        var fileItem = p.files[f]
-                        var fExt = _fileExt(fileItem)
-                        var fType = _mediaType(fileItem)
-                        var fLoop = isGifFile(fileItem)
-                        var thumbUrl = String(fileItem.thumbnail || fileItem.thumbnail_url || "")
-                        var prevUrl = String(fileItem.previewUrl || thumbUrl)
-                        if (fType === "image") {
-                            if (prevUrl && prevUrl.indexOf("/thumbnail/data/") === -1 && prevUrl.indexOf("/data/") !== -1) {
-                                prevUrl = prevUrl.replace("/data/", "/thumbnail/data/")
-                            }
-                            if (thumbUrl && thumbUrl.indexOf("/thumbnail/data/") === -1 && thumbUrl.indexOf("/data/") !== -1) {
-                                thumbUrl = thumbUrl.replace("/data/", "/thumbnail/data/")
-                            }
-                        }
-                        var fp = String(fileItem.path || fileItem.url || f)
-                        var fileSel = fileItem.selected !== undefined ? !!fileItem.selected : true
-                        if (savedPost && savedPost.hasFiles && savedPost.files && savedPost.files.hasOwnProperty(fp)) {
-                            fileSel = !!savedPost.files[fp]
-                        }
-                        filesList.push({
-                            name: String(fileItem.name || "attachment"),
-                            path: String(fileItem.path || ""),
-                            url: String(fileItem.url || ""),
-                            thumbnail: thumbUrl,
-                            previewUrl: prevUrl,
-                            thumbnail_url: thumbUrl,
-                            ext: fExt,
-                            media_type: fType,
-                            is_loop: fLoop,
-                            file_size: Number(fileItem.file_size || fileItem.size || 0),
-                            provider_id: String(fileItem.provider_id || pProv),
-                            postUrl: String(fileItem.postUrl || pUrl),
-                            postId: String(fileItem.postId || pid),
-                            is_main: !!fileItem.is_main,
-                            selected: fileSel
-                        })
-                    }
-                }
-                var totalF = filesList.length || p.fileCount || 0
-                var selF = 0
-                if (filesList.length > 0) {
-                    for (var sf = 0; sf < filesList.length; sf++) {
-                        if (filesList[sf].selected) selF++
-                    }
-                } else {
-                    selF = p.selected !== false ? totalF : 0
-                }
-                var pIsLocked = !!p.is_locked
-                var defaultPostSel = pIsLocked ? false : ((filesList.length > 0) ? ((selF > 0) && (p.selected !== false)) : (p.selected !== false))
-                var isPostSel = pIsLocked ? false : (savedPost ? (!!savedPost.selected && (filesList.length === 0 || selF > 0)) : defaultPostSel)
-                if (pIsLocked) {
-                    selF = 0
-                } else if (filesList.length === 0) {
-                    selF = isPostSel ? totalF : 0
-                }
-                var pThumb = String(p.thumbnail || "")
-                if (pThumb && pThumb.indexOf("/thumbnail/data/") === -1 && pThumb.indexOf("/data/") !== -1 && _extractExt(pThumb) !== ".mp4" && _extractExt(pThumb) !== ".webm") {
-                    pThumb = pThumb.replace("/data/", "/thumbnail/data/")
-                }
-                var pHasVideo = !!p.hasVideo
-                var pHasGif = !!p.hasGif
-                if (!pHasVideo || !pHasGif) {
-                    for (var pfIdx = 0; pfIdx < filesList.length; pfIdx++) {
-                        if (filesList[pfIdx].media_type === "video") pHasVideo = true
-                        if (filesList[pfIdx].is_loop || filesList[pfIdx].ext === ".gif") pHasGif = true
-                    }
-                }
-                list.push({
-                    id: pid,
-                    title: p.title || "Untitled Post",
-                    content: p.content || "",
-                    published: p.published || "",
-                    thumbnail: pThumb,
-                    fileCount: totalF,
-                    selectedFileCount: selF,
-                    files: filesList,
-                    selected: isPostSel,
-                    provider_id: pProv,
-                    url: pUrl,
-                    is_dm: !!p.is_dm,
-                    is_unimported: pIsUnimp,
-                    hasVideo: pHasVideo,
-                    hasGif: pHasGif,
-                    is_locked: pIsLocked,
-                    is_downloadable: !pIsLocked,
-                    access_state: String(p.access_state || (pIsLocked ? "locked_login" : "free")),
-                    access_label: String(p.access_label || (pIsLocked ? "Locked" : "")),
-                    access_tooltip: String(p.access_tooltip || "")
-                })
+                list.push(_makePost(posts[i], savedPosts))
             }
         }
         allPosts = list
@@ -381,6 +392,9 @@ Item {
     }
 
     function closeModal() {
+        if (streaming && bridge) bridge.cancelPostSelection()
+        streaming = false
+        streamStatus = ""
         _saveCurrentSessionState()
         isOpen = false
         inspectedPost = null
@@ -419,33 +433,18 @@ Item {
         fileSelectionAnchor = -1
     }
 
-    function _handleWheelScroll(flickItem, anim, event, maxMomentum) {
+    // Mouse wheel for the posts grid and the post's file list. It uses the same scrolling as every
+    // other list in the app: a short flick per notch that respects the view's real top and bottom
+    // (a grid's content doesn't always start at 0 after its posts change). When the view can't
+    // scroll the wheel is left unhandled, so the view's own scrolling still gets it.
+    function _handleWheelScroll(flickItem, event) {
         var delta = event.angleDelta.y
         if (delta === 0) return
-        var src = root.bridge || (typeof appBridge !== "undefined" ? appBridge : null)
+        var src = modalRoot.bridge || (typeof appBridge !== "undefined" ? appBridge : null)
         var noAnim = !!(src && src.disableAllAnimations)
         var smooth = !noAnim && ((src && src.smoothScrollingEnabled !== undefined) ? src.smoothScrollingEnabled : true)
         var speedMult = (src && src.scrollSpeedMultiplier !== undefined) ? src.scrollSpeedMultiplier : 1.0
-        var maxY = Math.max(0, flickItem.contentHeight - flickItem.height)
-        if (!smooth) {
-            anim.stop()
-            flickItem._scrollStreak = 0
-            flickItem._wheelMomentum = 1.0
-            var fixedStep = (delta / 120.0) * 96 * speedMult
-            flickItem.contentY = Math.max(0, Math.min(maxY, flickItem.contentY - fixedStep))
-            flickItem._targetY = flickItem.contentY
-            event.accepted = true
-            return
-        }
-        var mult = ScrollPhysics.stepWheelMomentum(flickItem, delta, maxMomentum || 3.0)
-        var step = (delta / 120.0) * 120 * mult * speedMult
-        if (!anim.running) flickItem._targetY = flickItem.contentY
-        flickItem._targetY = Math.max(0, Math.min(maxY, flickItem._targetY - step))
-        anim.stop()
-        anim.from = flickItem.contentY
-        anim.to = flickItem._targetY
-        anim.start()
-        event.accepted = true
+        if (ScrollPhysics.applyWheelFlick(flickItem, delta, smooth, speedMult)) event.accepted = true
     }
 
     function updateTotals() {
@@ -485,23 +484,48 @@ Item {
         }
     }
 
+    function _passesFilter(item, query, acc) {
+        if (acc === "available" && item.is_locked) return false
+        if (acc === "free" && (item.is_locked || String(item.access_state || "") !== "free")) return false
+        if (!query) return true
+        return (item.title && item.title.toLowerCase().indexOf(query) !== -1)
+            || (item.published && item.published.toLowerCase().indexOf(query) !== -1)
+    }
+
+    // ── Cloud links: the window opens at once and fills in folder by folder ──
+    function openStreaming(title) {
+        openModal([], title, 0)
+        streaming = true
+        streamStatus = tr("cloud_reading", "Reading the link…")
+    }
+    function appendPosts(posts) {
+        if (!isOpen || !posts || !posts.length) return
+        var query = searchFilter.trim().toLowerCase()
+        var acc = accessFilter || "all"
+        var added = []
+        for (var i = 0; i < posts.length; i++) added.push(_makePost(posts[i], null))
+        allPosts = allPosts.concat(added)
+        var shown = filteredPosts.slice()
+        for (var j = 0; j < added.length; j++) {
+            if (!_passesFilter(added[j], query, acc)) continue
+            shown.push(added[j])
+            postsModel.append(added[j])
+        }
+        filteredPosts = shown
+        updateTotals()
+    }
+    function finishStreaming(message, ok) {
+        streaming = false
+        streamStatus = ok ? message : ""
+        if (!ok && (!allPosts || allPosts.length === 0) && isOpen) closeModal()
+    }
+
     function updateFilteredPosts() {
         var query = searchFilter.trim().toLowerCase()
         var acc = accessFilter || "all"
         var out = []
         for (var i = 0; i < allPosts.length; i++) {
-            var item = allPosts[i]
-            if (acc === "available" && item.is_locked) continue
-            if (acc === "free" && (item.is_locked || String(item.access_state || "") !== "free")) continue
-            if (!query) {
-                out.push(item)
-            } else {
-                var matchTitle = item.title && item.title.toLowerCase().indexOf(query) !== -1
-                var matchDate = item.published && item.published.toLowerCase().indexOf(query) !== -1
-                if (matchTitle || matchDate) {
-                    out.push(item)
-                }
-            }
+            if (_passesFilter(allPosts[i], query, acc)) out.push(allPosts[i])
         }
         filteredPosts = out
         postSelectionAnchor = -1
@@ -683,6 +707,10 @@ Item {
         if (index < 0 || index >= postFilesModel.count) return
         var clickedItem = postFilesModel.get(index)
         if (!isViewableFile(clickedItem)) return
+        if (clickedItem.cloud_preview && !clickedItem.url) {
+            cloudSupport.requestPreview(clickedItem, index)
+            return
+        }
 
         var mList = []
         var targetEntry = null
@@ -838,6 +866,12 @@ Item {
                 filesModel: postFilesModel
             }
         }
+    }
+
+    // Fetches cloud files on demand so they can be previewed (see PostSelectionCloudSupport.qml)
+    PostSelectionCloudSupport {
+        id: cloudSupport
+        modal: modalRoot
     }
 
     // ── Fullscreen Media Lightbox Modal (Images, GIFs, Video, Audio) ─────

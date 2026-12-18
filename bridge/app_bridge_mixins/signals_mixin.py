@@ -238,6 +238,14 @@ class AppBridgeSignalsMixin:
     _replaceBatchesSignal = Signal(object, list)
     asyncResultReady = Signal(str, 'QVariant')
     _callOnGui = Signal(object)      # a function to run on the window thread (from background jobs)
+    cloudWaitingChanged = Signal()   # the list of cloud links waiting for a quota changed
+    cloudPasswordRequested = Signal(str, str, str, bool)  # url, host name, message, a password was wrong
+    cloudPasswordsChanged = Signal()  # the saved cloud link passwords changed
+    cloudSelectionStarted = Signal(str)        # Select Posts opens at once for a cloud link (title)
+    postSelectionAppend = Signal(list)         # more cards (folders) found while a cloud link is read
+    cloudSelectionStatus = Signal(str)         # "Reading… N files so far"
+    cloudSelectionFinished = Signal(str, bool) # listing done: summary or error, ok
+    cloudPreviewReady = Signal(str, str, str, str)  # card id, file path, local file URL, error
     providerDisabled = Signal(str, str, str)
     unimportedNotice = Signal(str, str, bool)
     browserLastDownloadDirChanged = Signal()

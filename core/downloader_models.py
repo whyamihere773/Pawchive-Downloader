@@ -70,13 +70,24 @@ def has_pawchive_full_file(fobj: Any) -> bool:
     return bool(str(fobj.get("server") or "").strip() or fobj.get("node") is not None)
 
 
+def has_pawchive_temporary_source(fobj: Any) -> bool:
+    """True when a Pawchive file/attachment dict is served from a live t1-t4 temporary link."""
+    if not isinstance(fobj, dict):
+        return False
+    if fobj.get("is_temporary") or fobj.get("temp_url") or fobj.get("temp_download_url"):
+        return True
+    return bool(re.search(r"\bt\d+\.pawchive\.pw\b", str(fobj.get("path") or ""), re.IGNORECASE))
+
+
 def is_post_unimported_on_pawchive(post: Dict[str, Any], domain: str = "", service: str = "") -> bool:
     """True when Pawchive only holds metadata/previews for this post and has not imported its
     full-size files onto its storage nodes (and no upstream fallback mirror is enabled).
 
     Note: Pawchive sets post-level `has_full: False` on mixed posts that contain both permanent
     (`server: https://nX.pawchive.pw`) and temporary (`temp_url: https://tX.pawchive.pw`) files.
-    When every media item on the post already carries a full-size source, the post is NOT unimported.
+    When such a mixed post's media items all carry a full-size source, the post is NOT unimported.
+    A post with no temporary files and `has_full: False` is unimported even if its files name an
+    nX server (Pawchive lists the node its previews will be served from).
     """
     if not isinstance(post, dict):
         return False
@@ -97,7 +108,10 @@ def is_post_unimported_on_pawchive(post: Dict[str, Any], domain: str = "", servi
         for a in (post.get("attachments") or []):
             if isinstance(a, dict) and (a.get("path") or a.get("temp_url") or a.get("temp_download_url")):
                 items.append(a)
-        if items and all(has_pawchive_full_file(it) for it in items):
+        # Only a mixed post (some files already on live t1-t4 temporary links) is let through on
+        # its files alone: an unimported post still lists the nX node its previews will come from.
+        has_temporary = any(has_pawchive_temporary_source(it) for it in items)
+        if has_temporary and all(has_pawchive_full_file(it) for it in items):
             return False
         return True
     if post.get("is_unimported") is not None:
@@ -494,6 +508,7 @@ class DownloadTask:
         self.temp_expires_ts = 0.0  # Unix timestamp when temporary URL expires (0 if unknown)
         self.post_info_path = ""    # post_info.txt to write once this post's first file is saved
         self.post_links_path = ""   # post_links.txt to write once this post's first file is saved
+        self.removed = False        # its artist/post was removed from the queue: stop it, report nothing
 
     @property
     def filename(self) -> str:

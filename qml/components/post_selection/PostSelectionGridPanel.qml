@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import ".."
+import "../ScrollPhysics.js" as ScrollPhysics
 
 // 1. Grid of Post Cards (When not inspecting)
 Rectangle {
@@ -29,25 +30,26 @@ Rectangle {
         cellHeight: 224
         boundsBehavior: Flickable.StopAtBounds
 
-        property real _targetY: 0
+        // Same wheel feel as every other list in the app (see ScrollPhysics.js)
+        flickDeceleration: ScrollPhysics.flickDecel(ScrollPhysics.gridContentRatio(contentHeight, count, cellWidth, cellHeight, width, height))
+        maximumFlickVelocity: ScrollPhysics.maxFlickVel(ScrollPhysics.gridContentRatio(contentHeight, count, cellWidth, cellHeight, width, height))
         property real _lastWheelTime: 0
         property real _wheelMomentum: 1.0
         property real _scrollStreak: 0
         property int _lastWheelDir: 0
 
-        NumberAnimation {
-            id: postsGridWheelAnim
-            target: postsGrid
-            property: "contentY"
-            duration: 170
-            easing.type: Easing.OutQuad
-        }
-
         WheelHandler {
             target: null
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onWheel: function(event) {
-                gridPanel.modal._handleWheelScroll(postsGrid, postsGridWheelAnim, event, 3.0)
+            acceptedDevices: PointerDevice.Mouse
+            onWheel: function(event) { gridPanel.modal._handleWheelScroll(postsGrid, event) }
+        }
+
+        // A different creator's posts start at the top, not where the last list was left
+        Connections {
+            target: gridPanel.modal
+            function onActiveSessionKeyChanged() {
+                postsGrid.cancelFlick()
+                postsGrid.positionViewAtBeginning()
             }
         }
 

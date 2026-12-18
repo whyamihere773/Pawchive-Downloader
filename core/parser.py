@@ -588,7 +588,7 @@ class KemonoURLParser:
             "", "", "",
             raw_url=url,
             is_valid=False,
-            error_msg="URL does not match supported formats (Kemono, Pawchive, Coomer, Cum.st, CoomerFans, Bunkr, Erome, nHentai, Patreon, Fanbox)."
+            error_msg="URL does not match supported formats (Kemono, Pawchive, Coomer, Cum.st, CoomerFans, Bunkr, Erome, nHentai, Patreon, Fanbox, or a Gofile, Google Drive, Dropbox, OneDrive, MEGA, Pixeldrain or Proton Drive link)."
         )
 
     parse_url = parse

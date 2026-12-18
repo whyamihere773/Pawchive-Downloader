@@ -354,11 +354,27 @@ class PawchiveRatePersistenceMixin:
             payload = self._build_persist_payload_unlocked(now)
             self._last_save_ts = now
             path = self._persist_path
+            self._save_seq += 1
+            seq = self._save_seq
         try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            atomic_write_json(path, payload)
+            self._write_payload(path, payload, seq)
         except Exception as ex:
             logger.debug(f"[PawchiveRateGovernor] Profile flush skipped: {ex}", category="downloader")
+        finally:
+            with self._lock:
+                if seq == self._save_seq:       # the newest save: nothing is pending any more
+                    self._save_pending = False
+
+    def _write_payload(self, path: str, payload: Dict[str, Any], seq: int) -> None:
+        """Writes one profile at a time. A forced save can start while an older one is still
+        writing; without this the older payload could land last (an outdated profile on disk) and
+        the two writers' temporary files collided."""
+        with self._save_write_lock:
+            if seq <= self._saved_seq:
+                return                      # a newer profile is already on disk
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            atomic_write_json(path, payload)
+            self._saved_seq = seq
 
     def _save_async(self, force: bool = False) -> None:
         if not self._persist_path:
@@ -371,16 +387,18 @@ class PawchiveRatePersistenceMixin:
             self._last_save_ts = now
             payload = self._build_persist_payload_unlocked(now)
             path = self._persist_path
+            self._save_seq += 1
+            seq = self._save_seq
 
         def _writer():
             try:
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                atomic_write_json(path, payload)
+                self._write_payload(path, payload, seq)
             except Exception as ex:
                 logger.debug(f"[PawchiveRateGovernor] Profile save skipped: {ex}", category="downloader")
             finally:
                 with self._lock:
-                    self._save_pending = False
+                    if seq == self._save_seq:   # still pending while a newer save is on its way
+                        self._save_pending = False
 
         threading.Thread(target=_writer, daemon=True, name="PawchiveRateProfileSave").start()
 

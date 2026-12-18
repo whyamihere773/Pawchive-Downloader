@@ -375,6 +375,9 @@ Rectangle {
                                     if (p === "gdrive" || p === "google drive") return "#112642"
                                     if (p === "dropbox") return "#0C2E42"
                                     if (p === "gofile") return "#0F3325"
+                                    if (p === "pixeldrain") return "#3A2A0C"
+                                    if (p === "onedrive") return "#0B2A3D"
+                                    if (p === "proton") return "#24163F"
                                     return "#1F2430"
                                 }
                                 border.color: {
@@ -383,6 +386,9 @@ Rectangle {
                                     if (p === "gdrive" || p === "google drive") return "#3B82F6"
                                     if (p === "dropbox") return "#0EA5E9"
                                     if (p === "gofile") return "#10B981"
+                                    if (p === "pixeldrain") return "#F59E0B"
+                                    if (p === "onedrive") return "#38BDF8"
+                                    if (p === "proton") return "#A78BFA"
                                     return "#64748B"
                                 }
                                 border.width: 1
@@ -399,6 +405,9 @@ Rectangle {
                                         if (p === "gdrive" || p === "google drive") return "#93C5FD"
                                         if (p === "dropbox") return "#7DD3FC"
                                         if (p === "gofile") return "#6EE7B7"
+                                        if (p === "pixeldrain") return "#FCD34D"
+                                        if (p === "onedrive") return "#BAE6FD"
+                                        if (p === "proton") return "#DDD6FE"
                                         return "#CBD5E1"
                                     }
                                 }
@@ -441,6 +450,12 @@ Rectangle {
                     color: "#64748B"
                     visible: cloudLinksModel.count === 0
                 }
+            }
+
+            // Links waiting for a host's quota to reset (persisted, resumed automatically)
+            CloudWaitingPanel {
+                bridge: cloudModalRoot.bridge
+                trFn: cloudModalRoot.tr
             }
 
             // Footer Action Bar

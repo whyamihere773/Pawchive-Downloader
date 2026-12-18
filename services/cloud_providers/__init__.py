@@ -17,9 +17,13 @@ from services.cloud_providers.base import (
 )
 from services.cloud_providers.dropbox_gofile_provider import (
     DropboxCloudProvider,
-    GoFileCloudProvider,
     download_dropbox_link,
+)
+from services.cloud_providers.gofile_provider import (
+    GoFileCloudProvider,
     download_gofile_link,
+    parse_gofile_url,
+    probe_gofile_link,
 )
 from services.cloud_providers.gdrive_provider import (
     GDRIVE_AVAILABLE,
@@ -55,11 +59,28 @@ from services.cloud_providers.mega_provider import (
     parse_mega_url,
 )
 
+from services.cloud_providers.onedrive_provider import (  # noqa: E402
+    OneDriveCloudProvider,
+    download_onedrive_link,
+)
+from services.cloud_providers.proton_provider import (  # noqa: E402
+    ProtonDriveCloudProvider,
+    download_proton_link,
+)
+from services.cloud_providers.pixeldrain_provider import (  # noqa: E402
+    PixeldrainCloudProvider,
+    download_pixeldrain_link,
+    probe_pixeldrain_link,
+)
+
 for _provider in (
     MegaCloudProvider(),
     GDriveCloudProvider(),
     DropboxCloudProvider(),
     GoFileCloudProvider(),
+    PixeldrainCloudProvider(),
+    OneDriveCloudProvider(),
+    ProtonDriveCloudProvider(),
 ):
     cloud_provider_registry.register(_provider)
 
@@ -77,4 +98,13 @@ __all__ = [
     "download_gdrive_link",
     "download_dropbox_link",
     "download_gofile_link",
+    "parse_gofile_url",
+    "probe_gofile_link",
+    "PixeldrainCloudProvider",
+    "download_pixeldrain_link",
+    "probe_pixeldrain_link",
+    "OneDriveCloudProvider",
+    "download_onedrive_link",
+    "ProtonDriveCloudProvider",
+    "download_proton_link",
 ]

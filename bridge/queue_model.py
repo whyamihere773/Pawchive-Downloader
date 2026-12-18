@@ -52,6 +52,7 @@ class QueueModel(QAbstractListModel, QueueModelOpsMixin):
     batchRetryRequested = Signal(str)
     batchCancelRequested = Signal(str)
     batchRemoveRequested = Signal(str)
+    batchRemoveKeepActiveRequested = Signal(str)   # removed, but its downloading files finish
     batchPauseRequested = Signal(str)
     batchResumeRequested = Signal(str)
     cleared = Signal()

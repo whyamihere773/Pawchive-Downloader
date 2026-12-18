@@ -16,7 +16,9 @@ LINK_PATTERNS = {
     "mega": re.compile(r'https?://(?:www\.)?mega\.(?:nz|co\.nz|io)/(?:file/|folder/|embed/|#|#!|#F!|[a-zA-Z0-9_\-#])[^\s"\'<>]+', re.IGNORECASE),
     "gdrive": re.compile(r'https?://(?:(?:drive|docs|drive\.usercontent)\.google\.com)/(?:file/d/|open\?id=|drive/(?:u/\d+/)?folders/|uc\?id=|document/d/|spreadsheets/d/|download\?id=|[a-zA-Z0-9_\-/])[^\s"\'<>]+', re.IGNORECASE),
     "dropbox": re.compile(r'https?://(?:www\.)?dropbox\.com/(?:s/|scl/|sh/|browse/|[a-zA-Z0-9_\-/])[^\s"\'<>]+', re.IGNORECASE),
-    "pixeldrain": re.compile(r'https?://(?:www\.)?pixeldrain\.com/(?:u/|l/|api/file/)[a-zA-Z0-9_\-]+', re.IGNORECASE),
+    "pixeldrain": re.compile(r'https?://(?:www\.)?pixeldrain\.(?:com|net)/(?:u/|l/|d/|api/file/|api/list/|api/filesystem/)[^\s"\'<>]+', re.IGNORECASE),
+    "onedrive": re.compile(r'https?://(?:(?:www\.)?1drv\.ms/[a-zA-Z]/|(?:www\.)?onedrive\.live\.com/|[a-z0-9-]+(?:-my)?\.sharepoint\.com/:[a-z]:/)[^\s"\'<>]+', re.IGNORECASE),
+    "proton": re.compile(r'https?://drive\.proton\.me/urls/[A-Za-z0-9]+(?:#[^\s"\'<>]+)?', re.IGNORECASE),
     "catbox": re.compile(r'https?://(?:files\.)?catbox\.moe/[a-zA-Z0-9\.\-_]+', re.IGNORECASE),
     "mediafire": re.compile(r'https?://(?:www\.)?mediafire\.com/(?:file/|folder/|download/|view/|\?|[a-zA-Z0-9_\-/])[^\s"\'<>]+', re.IGNORECASE),
     "gofile": re.compile(r'https?://(?:www\.)?gofile\.io/(?:d/|#[a-zA-Z0-9_\-]+)[a-zA-Z0-9_\-]+', re.IGNORECASE),
@@ -90,7 +92,7 @@ class LinkExtractor:
         # 3. Clean scheme-relative URLs (//mega.nz/... -> https://mega.nz/...)
         if u.startswith("//"):
             u = f"https:{u}"
-        elif re.match(r'^(?:mega\.(?:nz|co\.nz|io)|drive\.google\.com|docs\.google\.com|dropbox\.com|pixeldrain\.com|mediafire\.com|gofile\.io|1fichier\.com|terabox\.com|teraboxapp\.com|1024tera\.com|workupload\.com|qiwi\.gg|(?:bunkr|bunkrr|bunk)\.[a-z0-9]+|balbums\.st|erome\.com)/', u, re.IGNORECASE):
+        elif re.match(r'^(?:mega\.(?:nz|co\.nz|io)|drive\.google\.com|docs\.google\.com|dropbox\.com|pixeldrain\.com|1drv\.ms|onedrive\.live\.com|drive\.proton\.me|mediafire\.com|gofile\.io|1fichier\.com|terabox\.com|teraboxapp\.com|1024tera\.com|workupload\.com|qiwi\.gg|(?:bunkr|bunkrr|bunk)\.[a-z0-9]+|balbums\.st|erome\.com)/', u, re.IGNORECASE):
             u = f"https://{u}"
 
         # 4. Strip trailing sentence punctuation, but preserve valid URL characters
@@ -143,8 +145,12 @@ class LinkExtractor:
             return "gdrive"
         if "dropbox.com" in url_lower:
             return "dropbox"
-        if "pixeldrain.com" in url_lower:
+        if "pixeldrain.com" in url_lower or "pixeldrain.net" in url_lower:
             return "pixeldrain"
+        if "1drv.ms" in url_lower or "onedrive.live.com" in url_lower or ".sharepoint.com/:" in url_lower:
+            return "onedrive"
+        if "drive.proton.me/urls/" in url_lower:
+            return "proton"
         if "gofile.io" in url_lower:
             return "gofile"
         if "mediafire.com" in url_lower:
@@ -245,7 +251,7 @@ class LinkExtractor:
 
         # 6. Extract bare cloud domains without http:// (e.g., mega.nz/..., drive.google.com/...)
         candidates.extend(re.findall(
-            r'(?:^|[\s"\'<>(])((?:mega\.(?:nz|co\.nz|io)|drive\.google\.com|docs\.google\.com|dropbox\.com|pixeldrain\.com|mediafire\.com|gofile\.io|1fichier\.com|terabox\.com|teraboxapp\.com|1024tera\.com|workupload\.com|qiwi\.gg|(?:bunkr|bunkrr|bunk)\.[a-z0-9]+|balbums\.st|erome\.com)/[^\s"\'<>]+)',
+            r'(?:^|[\s"\'<>(])((?:mega\.(?:nz|co\.nz|io)|drive\.google\.com|docs\.google\.com|dropbox\.com|pixeldrain\.com|1drv\.ms|onedrive\.live\.com|drive\.proton\.me|mediafire\.com|gofile\.io|1fichier\.com|terabox\.com|teraboxapp\.com|1024tera\.com|workupload\.com|qiwi\.gg|(?:bunkr|bunkrr|bunk)\.[a-z0-9]+|balbums\.st|erome\.com)/[^\s"\'<>]+)',
             text, re.IGNORECASE
         ))
 

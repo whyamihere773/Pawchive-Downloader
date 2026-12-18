@@ -19,6 +19,11 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from bridge.app_bridge_mixins.signals_mixin import AppBridgeSignalsMixin
+from services.cloud_providers import cloud_provider_registry
+from services.cloud_providers.common.errors import CloudQuotaExceeded
+from services.cloud_providers.common.password_prompt import watch_password
+from services.cloud_providers.common.selection import only_files
+from services.cloud_providers.common.waiting_jobs import waiting_jobs
 from bridge.archive_creators_model import ArchiveCreatorsModel, RecordListModel
 from bridge.decompressor_bridge import DecompressorBridge
 from bridge.known_model import KnownModel
@@ -183,6 +188,7 @@ class QueueCloudMixin(AppBridgeSignalsMixin):
                     harvested_map[r["url"]] = r
 
             success_count = 0
+            parked_count = 0
             start_time = time.time()
             total_downloaded_bytes = 0
             progress_lock = threading.Lock()
@@ -191,7 +197,7 @@ class QueueCloudMixin(AppBridgeSignalsMixin):
             link_progress_map = {}
 
             def _process_link(idx, item):
-                nonlocal success_count, total_downloaded_bytes, last_calc_time, last_calc_bytes
+                nonlocal success_count, parked_count, total_downloaded_bytes, last_calc_time, last_calc_bytes
                 if self._cloud_cancel_event.is_set():
                     return False
 
@@ -205,17 +211,14 @@ class QueueCloudMixin(AppBridgeSignalsMixin):
                 post_id = (item.get("post_id") if isinstance(item, dict) else None) or record.get("post_id") or ""
                 content = (item.get("content") if isinstance(item, dict) else None) or record.get("content") or ""
 
-                if "mega.nz" in url or "mega.co.nz" in url or "mega.io" in url:
-                    platform = "mega"
-                elif "drive.google.com" in url or "docs.google.com" in url or "drive.usercontent.google.com" in url:
-                    platform = "gdrive"
-                elif "dropbox.com" in url:
-                    platform = "dropbox"
-                elif "gofile.io" in url:
-                    platform = "gofile"
+                # Any registered cloud provider (services/cloud_providers) handles its own links
+                provider = cloud_provider_registry.resolve(url)
+                if provider is not None:
+                    platform = provider.platform_id()
+                fixed_dir = item.get("_target_dir") if isinstance(item, dict) else ""
 
                 # Check post-level filters (character whitelist & skip words)
-                if filter_opts.characters or (filter_opts.skip_words and filter_opts.skip_scope in ("posts", "both")):
+                if not fixed_dir and (filter_opts.characters or (filter_opts.skip_words and filter_opts.skip_scope in ("posts", "both"))):
                     fake_post = {"title": title, "tags": tags, "id": post_id, "content": content}
                     keep_post, reason = FilterEngine.should_keep_post(fake_post, filter_opts)
                     if not keep_post:
@@ -294,7 +297,8 @@ class QueueCloudMixin(AppBridgeSignalsMixin):
                     clean_title = FilterEngine.clean_filesystem_text(title, max_len=100, fallback="Untitled")
                     folder_parts.append(clean_title)
 
-                target_dir = os.path.join(*folder_parts)
+                # A link resumed from the waiting list goes back to the folder it was started in
+                target_dir = fixed_dir or os.path.join(*folder_parts)
                 os.makedirs(target_dir, exist_ok=True)
 
                 logger.info(f"☁️ [{platform.upper()}] Starting ({idx}/{total}) -> {target_dir}: {url}", category="downloader")
@@ -380,17 +384,39 @@ class QueueCloudMixin(AppBridgeSignalsMixin):
                     else:
                         logger.info(text, category="cloud")
 
+                # Passwords found next to the link in its post unlock protected folders
+                link_pws = self._cloud_passwords_for(url, list(          # saved, typed, post, used before
+                    (item.get("passwords") if isinstance(item, dict) else None)
+                    or record.get("passwords") or record.get("all_post_passwords") or []))
                 try:
-                    if platform == "mega":
-                        ok = _app_bridge_mod().download_mega_link(url, target_dir, log_func=_cloud_log, progress_callback=_prog, cancel_event=self._cloud_cancel_event, pause_event=self._cloud_pause_event, max_workers=workers_per_link, skip_words=filter_opts.skip_words, options=filter_opts)
-                    elif platform in ("gdrive", "google drive"):
-                        ok = _app_bridge_mod().download_gdrive_link(url, target_dir, log_func=_cloud_log, progress_callback=_prog, cancel_event=self._cloud_cancel_event, pause_event=self._cloud_pause_event, skip_words=filter_opts.skip_words, options=filter_opts)
-                    elif platform == "dropbox":
-                        ok = _app_bridge_mod().download_dropbox_link(url, target_dir, log_func=_cloud_log, progress_callback=_prog, cancel_event=self._cloud_cancel_event, pause_event=self._cloud_pause_event, skip_words=filter_opts.skip_words, options=filter_opts)
-                    elif platform == "gofile":
-                        ok = _app_bridge_mod().download_gofile_link(url, target_dir, log_func=_cloud_log, progress_callback=_prog, cancel_event=self._cloud_cancel_event, pause_event=self._cloud_pause_event, max_workers=workers_per_link, skip_words=filter_opts.skip_words, options=filter_opts)
-                    else:
+                    if provider is None:
                         logger.warning(f"Platform '{platform}' cannot be directly auto-downloaded (URL: {url}).", category="downloader")
+                    else:
+                        picked = item.get("_only_files") if isinstance(item, dict) else None
+                        with only_files(picked if picked else None), watch_password() as need:
+                            ok = provider.download(
+                                url, target_dir, log_func=_cloud_log, progress_callback=_prog,
+                                cancel_event=self._cloud_cancel_event, pause_event=self._cloud_pause_event,
+                                max_workers=workers_per_link, skip_words=filter_opts.skip_words, options=filter_opts,
+                                passwords=link_pws, item={**record, **(item if isinstance(item, dict) else {})},
+                            )
+                        if ok:
+                            waiting_jobs().remove_url(url, target_dir)
+                            self._cloud_password_succeeded(url, need)
+                        elif need.needed and not self._cloud_cancel_event.is_set():   # locked: ask for it
+                            self._ask_cloud_password(url, need, {"purpose": "download", "item": {
+                                **(item if isinstance(item, dict) else {"url": url}), "_target_dir": target_dir}})
+                except CloudQuotaExceeded as q:
+                    # A free-tier quota ran out: park the link; the quota waiter resumes it after the reset
+                    merged = {**record, **(item if isinstance(item, dict) else {}), "title": title, "platform": platform,
+                              "creator": creator, "service": service, "passwords": link_pws}
+                    waiting_jobs().park(provider=provider.name if provider else platform, url=url, target_dir=target_dir,
+                                        item=merged, not_before=q.until_ts, reason=q.reason, scope=q.scope)
+                    logger.warning(f"☁️ [{platform.upper()}] ({idx}/{total}) waiting for its quota to reset "
+                                   f"(about {q.describe_wait()}): {q.reason}", category="cloud", details=f"link: {url}")
+                    with progress_lock:
+                        parked_count += 1
+                    return False
                 except Exception as ex:
                     logger.exception(f"Error downloading {url}: {ex}", category="cloud")
 
@@ -423,9 +449,13 @@ class QueueCloudMixin(AppBridgeSignalsMixin):
             self.isDownloadingChanged.emit()
             self._overall_progress = 100 if success_count == total else int((success_count / total) * 100)
             self.overallProgressChanged.emit()
-            self._status_text = f"Cloud Download completed: {success_count}/{total} succeeded."
+            waiting_txt = f", {parked_count} waiting for quota" if parked_count else ""
+            self._status_text = f"Cloud Download completed: {success_count}/{total} succeeded{waiting_txt}."
             self.statusTextChanged.emit()
-            logger.success(f"☁️ Cloud downloads finished: {success_count}/{total} succeeded.", category="downloader")
+            logger.success(f"☁️ Cloud downloads finished: {success_count}/{total} succeeded{waiting_txt}.", category="downloader")
+            on_done = getattr(self, "_on_cloud_batch_finished", None)
+            if callable(on_done):
+                on_done()
 
         threading.Thread(target=_worker, daemon=True).start()
 

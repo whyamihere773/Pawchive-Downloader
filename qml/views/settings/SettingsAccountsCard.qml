@@ -101,6 +101,7 @@ CardSection {
 
                 delegate: Rectangle {
                     id: providerCard
+                    readonly property string providerId: modelData.id
                     readonly property bool isTargetProvider: accountsSection.view.highlightedProviderId === modelData.id
                     readonly property bool isHighlighted: isTargetProvider || (accountsSection.view.highlightedProviderId === "" && accountsSection.view.highlightAccountsSection)
 
@@ -308,6 +309,25 @@ CardSection {
                             visible: !modelData.is_logged_in || Boolean(modelData.is_disabled)
                         }
 
+                        // Account options offered by the provider (only those that apply to this account)
+                        Repeater {
+                            model: modelData.options || []
+                            delegate: StyledSwitch {
+                                required property var modelData
+                                readonly property string providerId: providerCard.providerId
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                visible: Boolean(modelData.available)
+                                label: modelData.label
+                                tooltip: modelData.tip || ""
+                                accentColor: "#F59E0B"
+                                checked: Boolean(modelData.value)
+                                onToggled: function(isChecked) {
+                                    if (accountsSection.view.bridge) accountsSection.view.bridge.setProviderOption(providerId, modelData.key, isChecked)
+                                }
+                            }
+                        }
+
                         // Row 4: Action Buttons (Flow-wrapped to seamlessly adapt to any card width)
                         Flow {
                             id: cardButtonsFlow
@@ -357,8 +377,8 @@ CardSection {
 
                             // Paste Cookie
                             StyledButton {
-                                text: tr("btn_paste_cookie", "Paste Cookie")
-                                iconText: "🍪"
+                                text: modelData.manual_button || tr("btn_paste_cookie", "Paste Cookie")
+                                iconText: modelData.manual_button ? "🔑" : "🍪"
                                 variant: (!modelData.supports_credentials_login && !modelData.supports_web_login && !modelData.is_logged_in) ? "primary" : "outline"
                                 Layout.preferredHeight: 26
                                 visible: !modelData.is_disabled && modelData.supports_manual_cookie !== false
@@ -449,10 +469,13 @@ CardSection {
                                 color: "#38BDF8"
                             }
 
+                            readonly property bool emailLinkFlow: modelData.login_flow === "email_link"
+                            property bool lastWasLinkRequest: false
+
                             Connections {
                                 target: accountsSection.view.bridge
                                 function onProviderLoginFinished(pid, ok, msg) {
-                                    if (pid === modelData.id && ok) {
+                                    if (pid === modelData.id && ok && !loginDrawer.lastWasLinkRequest) {
                                         loginDrawer.visible = false
                                         loginPassField.text = ""
                                         loginMfaField.text = ""
@@ -469,7 +492,7 @@ CardSection {
                                     id: loginUserField
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 80
-                                    placeholderText: modelData.id === "mega" ? tr("ph_mega_email", "MEGA.nz email...") : tr("ph_username", "Username or email...")
+                                    placeholderText: modelData.login_user_placeholder || (modelData.id === "mega" ? tr("ph_mega_email", "MEGA.nz email...") : tr("ph_username", "Username or email..."))
                                     text: modelData.username || ""
                                 }
 
@@ -478,7 +501,7 @@ CardSection {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 80
                                     echoMode: TextInput.Password
-                                    placeholderText: tr("ph_password", "Password...")
+                                    placeholderText: modelData.login_secret_placeholder || tr("ph_password", "Password...")
                                 }
 
                                 StyledTextField {
@@ -506,14 +529,19 @@ CardSection {
                                 }
 
                                 StyledButton {
-                                    text: tr("btn_do_login", "Log In")
-                                    iconText: "🔓"
+                                    readonly property bool sendsLink: loginDrawer.emailLinkFlow && loginPassField.text.trim() === ""
+                                    text: sendsLink ? (modelData.login_send_label || tr("btn_send_login_link", "Send Login Link")) : tr("btn_do_login", "Log In")
+                                    iconText: sendsLink ? "✉️" : "🔓"
                                     Layout.preferredHeight: 28
                                     Layout.preferredWidth: Math.max(95, contentItem.implicitWidth + 20)
                                     variant: "primary"
                                     onClicked: {
                                         if (accountsSection.view.bridge) {
-                                            if (modelData.supports_mfa) {
+                                            loginDrawer.lastWasLinkRequest = sendsLink
+                                            if (loginDrawer.emailLinkFlow) {
+                                                // Drawer stays open: after the link is sent, the user pastes it here
+                                                accountsSection.view.bridge.loginProviderWithCredentials(modelData.id, loginUserField.text, loginPassField.text)
+                                            } else if (modelData.supports_mfa) {
                                                 accountsSection.view.bridge.loginProviderWithCredentials(modelData.id, loginUserField.text, loginPassField.text, loginMfaField.text)
                                             } else {
                                                 accountsSection.view.bridge.loginProviderWithCredentials(modelData.id, loginUserField.text, loginPassField.text)
@@ -525,7 +553,7 @@ CardSection {
                             }
 
                             Text {
-                                text: "💡 " + (modelData.supports_browser_import ? tr("tip_login_hint", "Direct password login securely stores your authenticated session in the DPAPI vault. If Cloudflare blocks direct login, use 1-Click Import.") : (modelData.help_tip || ""))
+                                text: "💡 " + ((modelData.supports_browser_import && !loginDrawer.emailLinkFlow) ? tr("tip_login_hint", "Direct password login securely stores your authenticated session in the DPAPI vault. If Cloudflare blocks direct login, use 1-Click Import.") : (modelData.help_tip || ""))
                                 font.pixelSize: 10
                                 color: "#64748B"
                                 wrapMode: Text.WordWrap
@@ -550,7 +578,7 @@ CardSection {
                             }
 
                             Text {
-                                text: "🍪 " + tr("lbl_cookie_login", "Session Cookie / JWT") + " — " + modelData.name
+                                text: (modelData.manual_label ? "🔑 " + modelData.manual_label : "🍪 " + tr("lbl_cookie_login", "Session Cookie / JWT")) + " — " + modelData.name
                                 font.bold: true
                                 font.pixelSize: 11
                                 color: "#F59E0B"
@@ -560,7 +588,7 @@ CardSection {
                                 id: editField
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
-                                placeholderText: tr("ph_enter_cookie", "Paste session cookie (session=...)...")
+                                placeholderText: modelData.manual_placeholder || tr("ph_enter_cookie", "Paste session cookie (session=...)...")
                                 text: modelData.raw_cookie || ""
                             }
 

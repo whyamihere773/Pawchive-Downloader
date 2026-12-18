@@ -152,6 +152,11 @@ class DownloaderEventsMixin(AppBridgeSignalsMixin):
 
     @Slot(object)
     def _handle_task_status(self, task: DownloadTask):
+        if getattr(task, "removed", False):
+            # Its artist was removed: only let the active-downloads list drop it (an update used to
+            # bring the removed artist back into the queue, #61)
+            self._active_queue_model.updateTask(task)
+            return
         if self.downloader._is_running and not self._is_downloading:
             self._is_downloading = True
             self.isDownloadingChanged.emit()
@@ -367,7 +372,18 @@ class DownloaderEventsMixin(AppBridgeSignalsMixin):
 
     @Slot(str)
     def _handle_batch_remove(self, batch_id: str):
-        self.downloader.remove_batch(batch_id)
+        self._remove_batch_from_downloader(batch_id, stop_running=True)
+
+    @Slot(str)
+    def _handle_batch_remove_keep_active(self, batch_id: str):
+        self._remove_batch_from_downloader(batch_id, stop_running=False)
+
+    def _remove_batch_from_downloader(self, batch_id: str, stop_running: bool):
+        running = [t for t in self.downloader.tasks
+                   if stop_running and t.status == "downloading" and self.downloader._task_batch_id(t) == batch_id]
+        self.downloader.remove_batch(batch_id, stop_running=stop_running)
+        for t in running:
+            self._active_queue_model.updateTask(t)      # it was stopped: off the active list now
         # Discard batch from _queued_links
         if batch_id.startswith("artist_"):
             parts = batch_id.split("_", 2)
@@ -513,6 +529,10 @@ class DownloaderEventsMixin(AppBridgeSignalsMixin):
         self._is_downloading = False
         self._active_queue_model.clear()
         self._scheduled_sweep_retry = False
+        # Cloud links waiting for this download to end can start now
+        wake_cloud = getattr(self, "_on_cloud_batch_finished", None)
+        if callable(wake_cloud):
+            wake_cloud()
         # Links that finished can be queued again (e.g. to fetch a creator's newer posts later)
         self._queued_links.clear()
         self._seen_session_archive_creators.clear()

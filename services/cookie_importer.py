@@ -88,6 +88,9 @@ class BrowserCookieImporter:
         "fanbox": ("FANBOXSESSID",),
         "subscribestar": ("_subscribestar_session", "_personalization_id", "auth_token"),
         "subscribestar_adult": ("_subscribestar_session", "_personalization_id", "auth_token"),
+        "gofile": ("accountToken",),
+        "pixeldrain": ("pd_auth_key",),
+        "gdrive": ("SID", "__Secure-1PSID"),
     }
 
     @classmethod

@@ -15,6 +15,7 @@ from core.downloader_models import (
     UNIMPORTED_TASK_ERROR_MSG,
     _fq,
     _get_media_candidate_paths,
+    has_pawchive_temporary_source,
     is_post_unimported_on_pawchive,
     needs_full_size_upgrade,
 )
@@ -418,6 +419,12 @@ class DownloaderTaskBuilderFilesMixin:
         """Process all file attachments for a single post. Returns (unimported_files_skipped_delta, unimported_thumbs_queued_delta)."""
         unimported_files_skipped = 0
         unimported_thumbs_queued = 0
+        # A file's nX server only proves it was imported on a mixed post (one that also has t1-t4
+        # temporary files); an unimported post names the node its previews come from too.
+        post_is_mixed = any(
+            has_pawchive_temporary_source(f)
+            for f in [post.get("file"), *(post.get("attachments") or []), *files_to_process]
+        )
 
         for file_idx, fobj in enumerate(files_to_process, 1):
             # Ignore paywalled locked attachments
@@ -523,7 +530,8 @@ class DownloaderTaskBuilderFilesMixin:
                 bool(re.search(r"\bt\d+\.pawchive\.pw\b", str(original_url or norm_path or fobj.get("path") or "")))
             )
             has_assigned_server = bool(
-                not fobj.get("preview_only")
+                post_is_mixed
+                and not fobj.get("preview_only")
                 and (str(fobj.get("server") or "").strip() or fobj.get("node") is not None)
             )
             file_is_unimported = bool(

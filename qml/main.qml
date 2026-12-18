@@ -728,6 +728,12 @@ ApplicationWindow {
         }
     }
 
+    // ── Password window for locked cloud links (Gofile, Proton Drive, …) ──────
+    CloudPasswordModal {
+        id: cloudPasswordModal
+        bridge: appBridge
+    }
+
     // ── Pawchive Favorite Artists Browser Modal ────────────────────────────────
     FavoritesBrowserModal {
         id: favoritesBrowserModal
@@ -806,6 +812,19 @@ ApplicationWindow {
                 favoritesBrowserModal.closeModal()
             }
             postSelectionModal.openModal(posts, creator, totalCount)
+        }
+        // Cloud links: the window opens at once and fills in folder by folder
+        function onCloudSelectionStarted(title) {
+            postSelectionModal.openStreaming(title)
+        }
+        function onPostSelectionAppend(posts) {
+            postSelectionModal.appendPosts(posts)
+        }
+        function onCloudSelectionStatus(text) {
+            if (postSelectionModal.streaming) postSelectionModal.streamStatus = text
+        }
+        function onCloudSelectionFinished(message, ok) {
+            postSelectionModal.finishStreaming(message, ok)
         }
         function onPostSelectionError(msg) {
             if (favoritesBrowserModal.isBrowsingArtist) {

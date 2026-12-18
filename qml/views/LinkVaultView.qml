@@ -54,6 +54,8 @@ Item {
         if (s === "pixeldrain") return "#F59E0B"
         if (s === "dropbox")    return "#0061FF"
         if (s === "gofile")     return "#2563EB"
+        if (s === "onedrive")   return "#0EA5E9"
+        if (s === "proton")     return "#8B5CF6"
         if (s === "catbox")     return "#8B5CF6"
         if (s === "mediafire")  return "#0070FF"
         if (s === "bunkr")      return "#10B981"
@@ -373,6 +375,8 @@ Item {
                         { key: "pixeldrain", label: "Pixeldrain" },
                         { key: "gofile", label: "GoFile" },
                         { key: "dropbox", label: "Dropbox" },
+                        { key: "onedrive", label: "OneDrive" },
+                        { key: "proton", label: "Proton Drive" },
                         { key: "catbox", label: "Catbox" },
                         { key: "other", label: "Other" }
                     ]

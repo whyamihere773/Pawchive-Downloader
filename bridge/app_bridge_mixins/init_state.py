@@ -573,6 +573,7 @@ def init_bridge_runtime_and_signals(self) -> None:
     self._queue_model.batchRetryRequested.connect(self._handle_batch_retry)
     self._queue_model.batchCancelRequested.connect(self._handle_batch_cancel)
     self._queue_model.batchRemoveRequested.connect(self._handle_batch_remove)
+    self._queue_model.batchRemoveKeepActiveRequested.connect(self._handle_batch_remove_keep_active)
     self._queue_model.batchPauseRequested.connect(self._handle_batch_pause)
     self._queue_model.batchResumeRequested.connect(self._handle_batch_resume)
     self._queue_model.cleared.connect(self._handle_queue_cleared)

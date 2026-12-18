@@ -45,6 +45,9 @@ from bridge.app_bridge_mixins import (
     MidDownloadMixin,
     DownloaderEventsMixin,
     QueueCloudMixin,
+    CloudWaiterMixin,
+    CloudSelectionMixin,
+    CloudPreviewMixin,
     WatchlistSyncMixin,
     WatchlistRebuildMixin,
     WatchlistLayoutMixin,
@@ -114,6 +117,9 @@ class AppBridge(
     MidDownloadMixin,
     DownloaderEventsMixin,
     QueueCloudMixin,
+    CloudWaiterMixin,
+    CloudSelectionMixin,
+    CloudPreviewMixin,
     WatchlistSyncMixin,
     WatchlistRebuildMixin,
     WatchlistLayoutMixin,
@@ -132,6 +138,7 @@ class AppBridge(
         init_bridge_core_state(self)
         self.downloader.ytdlp_manager.set_cookies_browser(self._embed_cookies_browser)
         init_bridge_runtime_and_signals(self)
+        self._init_cloud_waiter()
 
     @Slot()
     def scheduleSaveSettings(self):

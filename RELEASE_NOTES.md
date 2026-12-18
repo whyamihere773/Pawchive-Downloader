@@ -1,55 +1,48 @@
-### ♿ New Accessibility Settings Tab
+### ☁️ Cloud Downloads Overhaul
 
-* **Dedicated Accessibility section**: All display, reading, motion, and workspace customization options now live together under **Settings → Accessibility** (including Language, Display Zoom, and Tab Visibility).
-* **Full animations by default**: Every visual effect and smooth scroll curve remains enabled out of the box — you only turn them down or off if you prefer a calmer interface, and a one-click **Reset Accessibility Defaults** button restores everything anytime.
-
----
-
-### 🖱️ Scrolling & Motion Controls
-
-* **Disable smooth scrolling**: Turn off wheel momentum and acceleration for crisp, fixed-step scrolling that makes long lists and pages much easier to read while scrolling.
-* **Custom scroll speed**: Fine-tune mouse wheel scroll speed from 0.5× to 2.0× with quick presets and step buttons.
-* **Reduced Motion & Disable All Animations**: Choose **Reduced Motion** to soften bounces and slide effects, or toggle **Disable All Animations Completely** to eliminate every transition, tab switch slide, hover pop, spinner, and animated scroll across the entire app.
-* **Disable media autoplay**: Stop animated GIFs, WebPs, and videos from autoplaying in galleries and previews until you click to play them.
+* **Whole folders, rebuilt exactly**: Cloud folder links are now downloaded file by file into the same folder and sub-folder structure as on the host, with interrupted files resuming where they stopped and files you already have skipped automatically.
+* **Gofile downloads rebuilt from scratch**: Every sub-folder is downloaded, password-protected folders are unlocked with passwords found next to the link (or saved in your password bank), and guest, free and Premium accounts all work.
+* **Google Drive without the 50-file limit**: Big folders download completely, and Google Docs, Sheets, Slides and Drawings are saved as Word, Excel, PowerPoint and image files.
+* **Dropbox folders kept intact**: Shared Dropbox folders are downloaded file by file with their full structure instead of one giant ZIP (the ZIP is still used as a backup if needed).
+* **Paste cloud links into the URL bar**: Gofile, Google Drive, Dropbox, OneDrive, MEGA, Pixeldrain and Proton Drive links can now be downloaded straight from the main URL bar. If something is already downloading, they wait in line and start as soon as it finishes.
+* **Pick files before downloading**: Press Select Posts with a cloud link to see every file, folder by folder, and download only the ones you tick. The window opens straight away and fills in while the link is still being read. This works for all supported cloud hosts.
+* **Preview cloud files**: Click an image, video or audio file in Select Posts to view it before downloading, including encrypted Proton Drive and MEGA files. Thumbnails appear where the host provides them (Gofile, Google Drive, Pixeldrain, Dropbox).
+* **Password-protected links**: Locked links on Gofile, MEGA, Dropbox, OneDrive/SharePoint and Proton Drive now open. When none of your known passwords work, a window asks for it. Passwords are remembered for that link, and every password that has worked is tried automatically on other locked links, since creators often reuse one.
 
 ---
 
-### 👁️ Visual Readability & Color Support
+### 🆕 New Cloud Hosts
 
-* **Live UI & console text sizing**: Scale interface text (90%–140%) and Progress Log font size (9–18 px) immediately without restarting, plus an optional compact log prefix mode for less clutter.
-* **High-Contrast Mode & Color-Blind Palettes**: Boost borders and text legibility, and pick from Deuteranopia, Protanopia, or Tritanopia palettes paired with clear status symbols so nothing relies on color alone.
-* **Always-Visible Scrollbars**: Keep scrollbars permanently visible and wider across lists, galleries, and panels instead of fading out when idle.
-
----
-
-### ⌨️ Input, Focus & Feedback
-
-* **Strong Keyboard Focus & Tooltip Controls**: Highlight focused buttons and controls with bold outlines, adjust hover tooltip delay (or hide tooltips altogether), and optionally disable automatic select-all when clicking text fields.
-* **Safety, Sound & Privacy Shield**: Guard destructive clear/delete actions with confirmations, mute all app sounds globally while keeping visual completion banners, and optionally snap Privacy Shield on/off instantly without blur transitions.
+* **Pixeldrain**: Single files, lists and shared folders now download straight from the Link Vault and cloud download window, with each file checked for errors.
+* **OneDrive & SharePoint**: Shared OneDrive files and folders (including work/school SharePoint "anyone with the link" shares) now download without an account.
+* **Proton Drive**: Encrypted Proton Drive share links now download and are decrypted on your PC, including shares made with Proton's newest encryption. Big shares are read several folders at a time, so they open much faster. If the owner added an extra password, passwords found next to the link are tried automatically.
+* **Better link detection**: OneDrive, SharePoint, Proton Drive and Pixeldrain folder links are now found in posts, shown with their own filters in the Link Vault, and included in link health checks.
 
 ---
 
-### 🛠️ CoomerFans Fixes
+### ⏳ Download Limits & Quotas
 
-* **All photos and videos in CoomerFans posts now appear and download**: Fixed an issue where posts containing multiple videos or photos after a video were cut off after the first video in both the in-app Browser and the Downloader.
-* **Complete previews in Select Posts**: Selecting posts from a CoomerFans creator now resolves every photo and video in each post instead of only showing the single preview thumbnail.
-* **More reliable CoomerFans scanning**: Improved multi-post resolution with gentler pacing and automatic retries so posts are no longer silently skipped or truncated under load.
-
----
-
-### 📁 Custom Folders & Sort-by-Year Fixes
-
-* **Use your exact custom folder without forced `Artist [site]` nesting**: Setting a creator's download folder in Watchlist Settings now includes a **Use this exact folder** option, and pre-existing folders that already contain year-sorted archives (`2020`, `2021`, …) are automatically recognized instead of creating a duplicate `Artist [site]` subfolder inside them.
-* **New "Creator Subfolder" toggle in Downloader**: Turn off **Creator Subfolder** under **Downloader → Folder Organization & Naming** to save posts (and year/month folders) straight into your chosen folder without wrapping them in an extra creator folder.
-* **Consistent Sort by Year across every download mode**: Fixed cases where Browser sync, stale Watchlist snapshots, Select Posts, and cloud link downloads silently fell back to flat folders or ignored a creator's custom folder.
+* **Links wait instead of failing**: When a host's free limit runs out (Pixeldrain's daily allowance, Google Drive's "too many downloads" quota, a Dropbox link that's temporarily disabled, or MEGA's transfer quota), the link joins a new **Waiting for quota** list and resumes by itself when the limit resets.
+* **Survives restarts**: Waiting links are remembered after closing the app and continue into the same folders on the next launch; use **Try Now** or **Remove** from the list in the cloud download window.
+* **Friendlier to every host**: Requests are spaced out and the app slows down together when a site asks it to, so your connection is far less likely to be blocked.
 
 ---
 
-### 🎭 Watchlist Profiles, Fallback Sources & Library Adoption
+### 🔐 New Accounts
 
-* **Display-name changes no longer split creator folders**: Creators with a `@handle` now automatically reuse their existing folder even if they rename their display name later.
-* **Multiple fallback sources per creator**: Attach backup creator URLs (such as pairing `cum.st` with `coomerfans.com`) inside a creator's Watchlist settings so Rebuild & Gap Sync automatically fill in missing periods and unavailable files while keeping your main source authoritative.
-* **Adopt pre-existing downloads into your library**: Use **Adopt Existing Downloads** from a creator's Watchlist Rebuild menu or Settings to scan files downloaded before Pawchive (matching UUIDs, `*source.mp4` variants, filenames, and post IDs), preview matches safely, standardize them into your library layout, and skip re-downloading them.
-* **Creator social links, custom portraits & Actors Directory**: Add social links (X/Twitter, Instagram, TikTok, etc.), custom photos, and actor/performer tags to Watchlist creators, then toggle the new **Actors** bar to browse actors with portraits and filter all creators featuring a specific actor in one click.
+* **Gofile account sign-in**: Enter your email to get a login link, paste your account token, or use 1-Click Import. Premium accounts can optionally download whole folders as one ZIP (Settings → Accounts → Gofile).
+* **Pixeldrain sign-in**: Log in with your username and password (two-factor codes supported), an e-mailed login link, or an API key; Premium accounts skip the free daily limits.
+* **Google Drive sign-in (optional)**: Use 1-Click Import while signed in to Google in your browser to download files that were shared only with your account.
+
+---
+
+### 🛠️ Fixes
+
+* **Unimported Pawchive posts no longer cause failed downloads**: Posts Pawchive hasn't imported yet are correctly marked as Not Imported again instead of being queued for full-size files that always failed.
+* **Mouse wheel scrolling in Select Posts fixed** *(#60)*: The posts grid and a post's file list now scroll with the mouse wheel like every other list in the app, following your scroll settings. A different creator's posts now open at the top.
+* **A stuck video can no longer freeze your downloads** *(#61)*: An embedded video (YouTube and others) that stops making progress, for example stuck at 99%, is now stopped after 5 minutes and marked as failed so you can retry it, instead of holding up every other download for hours.
+* **Removing an artist stops their downloads** *(#61)*: Files of that artist that were still downloading are stopped right away, and the removed artist no longer reappears in the queue later with a leftover file.
+* **Updater no longer crashes on some consoles**: Updating from a console window that can't show ✓ / ✗ symbols no longer stops halfway through.
+* **Rate Guard remembers its latest state**: Fixed a case where an older speed profile could overwrite a newer one when the app saved it.
 
 > I hope you enjoy using Pawchive Downloader! If you run into any issues, notice unexpected behavior, or have ideas for improvements, please don't hesitate to open a bug report. Your feedback helps me make the app better with every update.

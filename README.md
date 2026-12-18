@@ -84,10 +84,11 @@
 - 🖼️ **Built-in Media Gallery & File Explorer:** Dedicated local media manager and lightbox viewer built right into the app. Seamlessly browse downloaded collections, stream full-resolution video with responsive timeline scrub, play audio, and inspect animated GIFs/WebPs without opening external software. Includes instantaneous recursive subfolder search with syntax filters (`ext:png`, character tags), persistent star ratings and favorites tracked across folder moves, up to 25-step undo history for file operations, live folder monitoring, storage usage breakdowns, and a 1-click **Check for Updates** button to grab new creator posts right from the gallery.
 - ✈️ **Telegram Channel Downloader & Media Browser:** Download photos, videos, and files directly from public channels, private links, and individual posts (`t.me/...`). Features an interactive visual thumbnail post selector with checkboxes, one-click criteria filtering (dates, media types), effortless QR code / phone login, client-side encrypted session storage, and automated anti-ban safeguards (locked 2-thread concurrency & FloodWait cooldowns).
 - 🧹 **Automatic Memory Cleanup Daemon *(WIP)*:** Periodic memory management daemon that continuously monitors process memory, sweeping cyclic objects and reclaiming unused RAM during massive download sessions to keep long-running tasks light and stable.
-- 🛑 **Sub-Second Multi-Service Cancellation:** Universal instant abort across multi-part files, child `yt-dlp` video processes, cloud mirrors (Mega, Dropbox, GoFile), and Telegram downloads in less than a second.
+- ☁️ **Cloud Folder Downloader:** Paste a Mega, Google Drive, Dropbox, OneDrive/SharePoint, Proton Drive, Pixeldrain or GoFile link straight into the URL bar and the whole folder is rebuilt file by file, sub-folders included. Press **Select Posts** to browse the files as they're found, preview images and videos before downloading, and tick only the ones you want. Password-protected links ask for the password once and remember it (every password that worked is tried on other locked links), free download limits are waited out automatically (even across restarts), and you can sign in to Gofile, Pixeldrain and Google Drive for Premium or private files.
+- 🛑 **Sub-Second Multi-Service Cancellation:** Universal instant abort across multi-part files, child `yt-dlp` video processes (including the ffmpeg merge they start), cloud mirrors (Mega, Dropbox, GoFile), and Telegram downloads in less than a second. Embedded videos that stop making progress are stopped automatically, so one stuck video never holds up the rest of the queue.
 - 🎵 **Automatic ID3 Audio Tagging:** Automatically embeds creator as Artist and post title as Track Title on `.mp3`, `.m4a`, `.flac`, `.ogg`, and `.wav` downloads for instant integration with iTunes, Plex, and MusicBee.
 - ⏰ **Task Scheduler & Automation Hub:** Create recurring automation schedules to poll your Watchlist for new creator posts, schedule off-peak **Night Owl** download windows, prevent Windows sleep during active jobs, and automatically sweep-retry any rate-limited or dropped files.
-- 🖼️ **Interactive Post Selector & Inspector:** Browse, search, and selectively download or queue individual creator posts. Drill down into post descriptions and passwords, pick individual attachments, view files in a fullscreen media Lightbox visualizer, and track real-time file and post selection tallies.
+- 🖼️ **Interactive Post Selector & Inspector:** Browse, search, and selectively download or queue individual creator posts, or the files of a cloud folder link. Drill down into post descriptions and passwords, pick individual attachments, view files in a fullscreen media Lightbox visualizer, and track real-time file and post selection tallies.
 - 🗄️ **Download Archive Database & Verifier:** Dedicated offline database cataloging all downloaded posts and files. Includes a disk verification engine to detect missing files, red/amber visual warning indicators, and a one-click database cleanup flow.
 - 🏷️ **Custom Filename Template Builder:** Flexible pattern designer with interactive tag chips (`{artist}`, `{title}`, `{post_id}`, `{date}`, `{file_index}`, etc.), real-time live preview, and filesystem sanitization.
 - 🗄️ **Permanent Link Vault & Harvester:** Harvests external cloud links (Mega, Google Drive, Pixeldrain, etc.) and archive passwords from posts *(WIP)* into a permanent offline vault. Run link health checks, prune dead links, sync passwords to the Decompressor with one click, or harvest entire creator histories without downloading files.
@@ -96,7 +97,7 @@
 - 🧩 **Franchise Recognition Engine:** Automatically structures downloaded files into clean creator/franchise folders using an integrated franchise database and fully customisable `Known.txt` rules — no manual sorting needed.
 - 📦 **Universal Bulk Decompressor:** Automated scan across downloaded artists, multi-threaded parallel extraction for `.zip`, `.rar`, `.7z`, multi-part archives, disk safety pre-flight checks, creator-organized Password Bank with collapsible sections and emerald active-target highlights, alphabetical artist selector with keyboard jumping, automatic password prompting with wrong-password feedback, password bank auto-sync, and a re-extract confirmation flow for already-extracted archives with amber colour-coding.
 - 🛡️ **Zero-Loss Session Recovery:** If the app is closed, crashed, or cancelled mid-download, atomic checkpoints allow instant one-click resumption right where you left off.
-- 🔓 **Client-Side Cloud Decryptor & Modern Host Support:** Native AES client-side decryption for Mega folders, Google Drive full trees with live progress, 1-click browser cookie importer, and rebuilt Bunkr 2026 parallel resolution.
+- 🔓 **Client-Side Cloud Decryptor & Modern Host Support:** Native AES client-side decryption for Mega folders, on-device decryption of end-to-end encrypted Proton Drive shares, Google Drive full trees with live progress, 1-click browser cookie importer, and rebuilt Bunkr 2026 parallel resolution.
 
 <details>
 <summary><strong>🔍 Click to explore all features & tools (25+ capabilities)</strong></summary>
@@ -151,13 +152,16 @@
 - *Supported creator services:* Patreon, Pixiv Fanbox, Fantia, Subscribestar, Gumroad, Boosty, Discord, OnlyFans, Fansly, Afdian, DLsite, and more.
 
 ### Cloud Drives & Direct Storage
-- **Mega** (folders and individual files with automatic AES decryption)
-- **Google Drive** (shared files and public folders)
-- **Dropbox** (direct download links and auto-extracted archives)
-- **GoFile** (direct albums and folders)
+- **Mega** (folders and individual files with automatic AES decryption, including password-protected links)
+- **Google Drive** (shared files and whole public folders with no 50-file limit; Docs, Sheets and Slides saved as Office files; optional sign-in)
+- **Dropbox** (shared folders rebuilt file by file, single files and password-protected links)
+- **GoFile** (folders and sub-folders, password-protected folders, guest, free and Premium accounts)
+- **OneDrive & SharePoint** (shared files and folders, including password-protected links, no account needed)
+- **Proton Drive** (end-to-end encrypted share links, decrypted on your PC, including password-protected shares)
+- **Pixeldrain** (files, lists and shared folders; optional sign-in for Premium)
 
 ### Media Galleries & File Lockers
-- **Bunkr**, **Erome**, **nHentai**, **Saint2**, **Pixeldrain**, **Catbox**, **Mediafire**, **SimpCity**
+- **Bunkr**, **Erome**, **nHentai**, **Saint2**, **Catbox**, **Mediafire**, **SimpCity**
 
 ### Video & Stream Embeds
 - **YouTube**, **Vimeo**, **Streamable**, **RedGifs**, **Twitter/X**, **Bilibili**, **SoundCloud**, **Dailymotion**
@@ -279,7 +283,7 @@ Feedback, bug reports, and pull requests are warmly welcome!
 - **Pawchive:** `pawchive`, `pawchive.pw`, `pawchive downloader`, `pawchive-downloader`, `pawchivedownloader`, `pawchive grabber`, `pawchive scraper`, `pawchive archiver`
 - **Cum.st:** `cum.st`, `cum-st`, `cumst`, `cum.st downloader`, `cum-st downloader`, `cumst downloader`, `cum-st scraper`, `cumst scraper`, `cum.st grabber`
 - **Telegram:** `telegram-downloader`, `telegram downloader`, `telegram channel downloader`, `telegram media downloader`, `telegram media archiver`, `telegram scraper`, `t.me downloader`
-- **Cloud & Hosts:** `mega-downloader`, `megadownloader`, `mega downloader`, `mega folder downloader`, `mega decryptor`, `mega decrypter`, `google drive downloader`, `gdrive downloader`, `dropbox downloader`, `gofile downloader`, `bunkr downloader`, `pixeldrain downloader`, `catbox downloader`
+- **Cloud & Hosts:** `mega-downloader`, `megadownloader`, `mega downloader`, `mega folder downloader`, `mega decryptor`, `mega decrypter`, `google drive downloader`, `gdrive downloader`, `dropbox downloader`, `gofile downloader`, `onedrive downloader`, `sharepoint downloader`, `proton drive downloader`, `bunkr downloader`, `pixeldrain downloader`, `catbox downloader`
 - **Patreon & Creator Sites:** `patreon-downloader`, `patreondownloader`, `patreon downloader`, `patreon scraper`, `patreon ripper`, `patreon archiver`, `fanbox-downloader`, `fanboxdownloader`, `fanbox downloader`, `fantia-downloader`, `fantiadownloader`, `fantia downloader`, `subscribestar-downloader`, `subscribestar downloader`, `boosty downloader`, `gumroad downloader`
 - **Archiving & Utilities:** `media-downloader`, `mediadownloader`, `media downloader`, `media grabber`, `media archiver`, `data-hoarder`, `datahoarder`, `data hoarder`, `data-hoarding`, `datahoarding`, `data hoarding`, `batch downloader`, `bulk downloader`, `pyside6`, `qml`, `yt-dlp`, `media-gallery`, `gallery`, `image-viewer`
 

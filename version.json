@@ -1,8 +1,8 @@
 {
-    "version": "1.5.4",
+    "version": "1.5.5",
     "commit": "",
     "short_commit": "",
-    "date": "2026-12-13",
+    "date": "2026-12-18",
     "channel": "release",
     "history": [
         {
@@ -279,6 +279,11 @@
             "version": "1.5.4",
             "date": "2026-12-13",
             "notes": "Added Settings -> Accessibility tab with 19 accessibility options including Disable All Animations mode and smooth scrolling toggle; fixed CoomerFans multi-video/mixed post truncation (#57) and Select Posts media resolution; added stable @handle folder matching across display-name changes, multi-source creator fallbacks, Adopt Pre-Existing Downloads (*source.mp4, UUIDs, post IDs), creator social links, custom portraits, and an Actors Directory in Watchlist (#58); fixed exact custom folders & Sort-by-Year consistency across Watchlist, Downloader, Homogeneous Sync, Select Posts, and cloud links (#59)."
+        },
+        {
+            "version": "1.5.5",
+            "date": "2026-12-18",
+            "notes": "Full cloud downloader overhaul: new Gofile downloader (whole folder trees, password-protected folders, guest/free/Premium accounts with login link or token, optional Premium folder ZIPs); new Pixeldrain (files, lists, shared folders, account login), OneDrive/SharePoint and Proton Drive (encrypted share links) support; Google Drive rewritten without the 50-file folder limit and with Docs/Sheets/Slides export; Dropbox folders rebuilt file by file; polite per-site rate limiting; free-tier quota waiting list that resumes links automatically, even after a restart (Pixeldrain, Google Drive, Dropbox, MEGA); Google Drive and Pixeldrain accounts in Settings -> Accounts; cloud links accepted in the main URL bar; Select Posts for cloud links with live folder-by-folder listing, file previews and thumbnails; password window with per-link saved passwords and a shared list of used passwords (Gofile, MEGA, Dropbox, OneDrive/SharePoint, Proton Drive); Proton Drive newest encryption and faster listing; fixed Select Posts mouse wheel scrolling (#60); stuck embedded videos (yt-dlp) no longer freeze the queue and removing an artist stops its running downloads (#61); fixed unimported Pawchive posts being queued for full-size downloads, the console updater crashing on some consoles, and outdated Rate Guard profiles being saved."
         }
     ]
 }

@@ -181,6 +181,28 @@ class DownloadControlMixin(AppBridgeSignalsMixin):
         """
         url_input = (self._current_url or "").strip()
 
+        # Cloud host links (Gofile, Google Drive, Dropbox, OneDrive, MEGA, Pixeldrain, Proton Drive)
+        # go to the cloud downloader; anything else in the bar keeps going down the normal path
+        sign_in = self._sign_in_link_message(url_input)
+        if sign_in:
+            self._has_error = True
+            self._last_error_message = sign_in
+            self.hasErrorChanged.emit()
+            self.lastErrorMessageChanged.emit()
+            logger.error(sign_in, category="parser")
+            return
+        cloud_urls, rest = self._split_cloud_urls(url_input) if url_input else ([], [])
+        if cloud_urls:
+            self._start_or_park_cloud_urls(cloud_urls, start_now=not rest)
+            url_input = "\n".join(rest)
+            self._current_url = url_input
+            self.currentUrlChanged.emit()
+            if self._has_error:
+                self._has_error = False
+                self.hasErrorChanged.emit()
+            if not url_input:
+                return
+
         if self._is_downloading:
             if url_input:
                 parsed_cur = KemonoURLParser.parse(url_input)
@@ -378,6 +400,14 @@ class DownloadControlMixin(AppBridgeSignalsMixin):
         if not raw_urls:
             logger.warning("Please enter a URL to add to queue.", category="parser")
             return
+        cloud_urls, raw_urls = self._split_cloud_urls("\n".join(raw_urls))
+        if cloud_urls:
+            # Cloud links have no post queue: they go on the waiting list and start when the app is free
+            self._start_or_park_cloud_urls(cloud_urls, start_now=False)
+            self._current_url = "\n".join(raw_urls)
+            self.currentUrlChanged.emit()
+            if not raw_urls:
+                return
 
         self._scan_cancel_event.clear()
 
@@ -431,6 +461,9 @@ class DownloadControlMixin(AppBridgeSignalsMixin):
         directly into the normal Downloader & Queue pipeline.
         """
         raw_urls = [str(u or "").strip() for u in (urls or []) if str(u or "").strip()]
+        cloud_urls, raw_urls = self._split_cloud_urls("\n".join(raw_urls))
+        if cloud_urls:
+            self._start_or_park_cloud_urls(cloud_urls, start_now=bool(autoStart) and not raw_urls)
         if not raw_urls:
             return
         clean_dir = os.path.normpath(str(downloadDir or "").strip()) if str(downloadDir or "").strip() else ""
@@ -677,7 +710,10 @@ class DownloadControlMixin(AppBridgeSignalsMixin):
             return 0
 
         logger.info(f"Loaded {len(urls)} URLs for batch processing.", category="batch")
-        for u in urls:
+        cloud_urls, site_urls = self._split_cloud_urls("\n".join(urls))
+        if cloud_urls:
+            self._start_or_park_cloud_urls(cloud_urls, start_now=not site_urls)
+        for u in site_urls:
             parsed = KemonoURLParser.parse(u)
             if parsed.is_valid and self._refuse_if_disabled(u):
                 continue

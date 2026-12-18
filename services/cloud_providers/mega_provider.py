@@ -30,6 +30,12 @@ from services.cloud_providers.base import (
     _safe_name,
     should_skip_cloud_file,
 )
+from services.cloud_providers.common.errors import CloudQuotaExceeded
+from services.cloud_providers.common.link_runner import record_quota
+from services.cloud_providers.common.password_prompt import report_password_needed, report_password_worked
+from services.cloud_providers.common.selection import keep_selected, offer_preview, preview_failed
+from services.cloud_providers.mega_password_link import MegaPasswordLinkError, password_link_data
+from services.cloud_providers.mega_password_link import unlock as unlock_password_link
 from services.cloud_providers.mega_auth import (
     MEGA_API_URL,
     MEGA_USER_AGENT,
@@ -286,6 +292,7 @@ def _process_mega_folder(
     err_code = _extract_mega_err(res_json)
     if err_code is not None:
         log_func(f"❌ Mega API error ({err_code}): {mega_error_message(err_code)}")
+        preview_failed(mega_error_message(err_code))
         return None, None
 
     if not isinstance(res_json, list) or not res_json or not isinstance(res_json[0], dict) or "f" not in res_json[0]:
@@ -427,8 +434,12 @@ def download_and_decrypt_mega_file(
                     if has_acc
                     else "Sign in to your Mega.nz account in Settings → Accounts for higher transfer quotas."
                 )
-                log_func(f"   [Mega] ❌ Bandwidth / transfer quota exceeded (HTTP 509) on '{file_name}'. {hint}")
-                return False
+                log_func(f"   [Mega] ⏳ Transfer quota used up (HTTP 509) on '{file_name}'. {hint} "
+                         f"The link will wait and resume by itself.")
+                # MEGA tells how long until the quota frees up; without it, look again in an hour
+                left = r.headers.get("X-MEGA-Time-Left") or r.headers.get("x-mega-time-left") or ""
+                wait_s = float(left) if left.isdigit() and int(left) > 0 else 3600.0
+                raise CloudQuotaExceeded.after("mega", "ip", wait_s, "MEGA's transfer quota is used up", 509)
 
             r.raise_for_status()
             if initial_bytes > 0 and r.status_code != 206:
@@ -499,6 +510,7 @@ def download_mega_link(
     skip_words: Optional[Union[str, List[str]]] = None,
     options: Optional[Any] = None,
     sid: Optional[str] = None,
+    passwords: Optional[List[str]] = None,
 ):
     _facade = sys.modules.get("services.cloud_downloader")
     _crypto_ok = getattr(_facade, "PYCRYPTODOME_AVAILABLE", PYCRYPTODOME_AVAILABLE) if _facade else PYCRYPTODOME_AVAILABLE
@@ -507,6 +519,31 @@ def download_mega_link(
     _dl_file = getattr(_facade, "download_and_decrypt_mega_file", download_and_decrypt_mega_file) if _facade else download_and_decrypt_mega_file
     if not _crypto_ok:
         log_func("❌ Mega download failed: 'pycryptodome' library is not available.")
+        return False
+
+    # Password-protected link (#P!): unlock it into the normal link with a known / typed password
+    try:
+        p_data = password_link_data(url)
+    except MegaPasswordLinkError as e:
+        log_func(f"   [Mega] ❌ {e}")
+        preview_failed(str(e))
+        return False
+    if p_data is not None:
+        tried = [p for p in (passwords or []) if p]
+        for pw in tried:
+            if cancel_event is not None and cancel_event.is_set():
+                return False
+            real = unlock_password_link(p_data, pw)
+            if real:
+                log_func("   [Mega] 🔓 Unlocked a password-protected link.")
+                report_password_worked(pw)
+                return download_mega_link(real, target_folder, log_func=log_func, progress_callback=progress_callback,
+                                          cancel_event=cancel_event, pause_event=pause_event, max_workers=max_workers,
+                                          skip_words=skip_words, options=options, sid=sid)
+        msg = "This MEGA link is password-protected."
+        log_func(f"   [Mega] ❌ {msg} " + ("None of the known passwords worked." if tried else "No password is known yet."))
+        preview_failed(msg)
+        report_password_needed("mega", msg, wrong=bool(tried))
         return False
 
     parsed = parse_mega_url(url)
@@ -551,6 +588,19 @@ def download_mega_link(
 
         if not files:
             log_func(f"   [Mega] No files found in folder {folder_id}.")
+            preview_failed("No files found in this MEGA folder (or the link is no longer available).")
+            return False
+
+        def _parts(f: Dict[str, Any]) -> List[str]:
+            return [p for p in str(f.get("relative_path", "")).replace("\\", "/").split("/") if p]
+
+        if offer_preview("mega", root_name or "", False, files, (),
+                         rel_parts_of=lambda f: _parts(f)[:-1], name_of=lambda f: (_parts(f) or ["file"])[-1],
+                         size_of=lambda f: int(f.get("s", 0) or 0)):
+            return False                      # Select Posts only wanted to see the files
+        files, _ = keep_selected(files, [], path_of=lambda f: "/".join(_parts(f)))
+        if not files:
+            log_func("   [Mega] None of the picked files are in this folder any more.")
             return False
 
         if skip_words or options:
@@ -575,11 +625,12 @@ def download_mega_link(
 
         progress_lock = Lock()
         processed_count = 0
+        quota_hits: List[CloudQuotaExceeded] = []
         total_files = len(files)
 
         def _mega_worker(file_data):
             nonlocal processed_count
-            if cancel_event and cancel_event.is_set():
+            if (cancel_event and cancel_event.is_set()) or quota_hits:
                 return
             try:
                 res_json = _mega_cs_post(
@@ -618,6 +669,9 @@ def download_mega_link(
                     file_index=processed_count + 1,
                     total_files=total_files,
                 )
+            except CloudQuotaExceeded as q:
+                with progress_lock:
+                    quota_hits.append(q)
             except Exception as e:
                 if not (cancel_event and cancel_event.is_set()):
                     log_func(f"   [Mega Worker] ❌ Error on '{file_data['relative_path']}': {e}")
@@ -632,10 +686,17 @@ def download_mega_link(
                     for f in futures:
                         f.cancel()
                     break
+                if quota_hits:                     # the quota ran out: don't start the remaining files
+                    for f in futures:
+                        f.cancel()
                 try:
                     future.result()
                 except Exception:
                     pass
+        if quota_hits:
+            q = max(quota_hits, key=lambda h: h.until_ts)
+            record_quota(q)
+            raise q
         return True
 
     # Single file download
@@ -652,6 +713,7 @@ def download_mega_link(
     err_code = _extract_mega_err(res_json)
     if err_code is not None:
         log_func(f"❌ Mega API error for file {file_id} ({err_code}): {mega_error_message(err_code)}")
+        preview_failed(mega_error_message(err_code))
         return False
 
     data = res_json[0]
@@ -660,6 +722,9 @@ def download_mega_link(
     attrs_key, _, _ = _parse_mega_key(_urlb64_to_b64(file_key))
     file_attrs = _decrypt_mega_attribute(data["at"], attrs_key)
     file_name = file_attrs.get("n", f"mega_{file_id}.bin")
+    if offer_preview("mega", file_name, True, [{"n": file_name, "s": file_size}], (),
+                     rel_parts_of=lambda f: (), name_of=lambda f: f["n"], size_of=lambda f: int(f["s"] or 0)):
+        return False                          # Select Posts only wanted to see the file
 
     if skip_words or options:
         skip, reason = should_skip_cloud_file(file_name, skip_words=skip_words, file_size=file_size, options=options)
@@ -673,16 +738,20 @@ def download_mega_link(
         "dl_url": dl_url,
         "file_key": file_key,
     }
-    res = _dl_file(
-        file_info,
-        target_folder,
-        log_func,
-        progress_callback,
-        cancel_event,
-        pause_event,
-        file_index=1,
-        total_files=1,
-    )
+    try:
+        res = _dl_file(
+            file_info,
+            target_folder,
+            log_func,
+            progress_callback,
+            cancel_event,
+            pause_event,
+            file_index=1,
+            total_files=1,
+        )
+    except CloudQuotaExceeded as q:
+        record_quota(q)
+        raise
     return bool(res is not False)
 
 
@@ -716,5 +785,6 @@ class MegaCloudProvider(CloudProvider):
                 skip_words=kwargs.get("skip_words"),
                 options=kwargs.get("options"),
                 sid=kwargs.get("sid"),
+                passwords=kwargs.get("passwords"),
             )
         )

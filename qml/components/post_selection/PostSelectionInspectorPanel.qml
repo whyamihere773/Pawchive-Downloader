@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import ".."
+import "../ScrollPhysics.js" as ScrollPhysics
 
 // 2. Detail Inspector Panel (When inspecting a single post)
 Rectangle {
@@ -27,39 +28,24 @@ Rectangle {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
-        property real _targetY: 0
+        // Same wheel feel as every other list in the app (see ScrollPhysics.js)
+        flickDeceleration: ScrollPhysics.flickDecel(contentHeight / Math.max(1, height))
+        maximumFlickVelocity: ScrollPhysics.maxFlickVel(contentHeight / Math.max(1, height))
         property real _lastWheelTime: 0
         property real _wheelMomentum: 1.0
         property real _scrollStreak: 0
         property int _lastWheelDir: 0
 
-        onMovingChanged: {
-            if (moving) {
-                inspectorWheelAnim.stop()
-                _targetY = contentY
-            }
-        }
-
-        NumberAnimation {
-            id: inspectorWheelAnim
-            target: inspectorFlickable
-            property: "contentY"
-            duration: 170
-            easing.type: Easing.OutQuad
-        }
-
         WheelHandler {
             target: null
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onWheel: function(event) {
-                detailPanel.modal._handleWheelScroll(inspectorFlickable, inspectorWheelAnim, event, 2.8)
-            }
+            acceptedDevices: PointerDevice.Mouse
+            onWheel: function(event) { detailPanel.modal._handleWheelScroll(inspectorFlickable, event) }
         }
 
         ScrollBar.vertical: ScrollBar {
             id: inspectorScrollBar
             readonly property bool _always: (typeof appBridge !== "undefined" && appBridge && appBridge.alwaysShowScrollbars) ? true : false
-            active: _always || inspectorFlickable.moving || inspectorFlickable.flicking || inspectorWheelAnim.running || inspectorScrollHover.hovered
+            active: _always || inspectorFlickable.moving || inspectorFlickable.flicking || inspectorScrollHover.hovered
             policy: _always ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
             width: _always ? 9 : 7
             HoverHandler { id: inspectorScrollHover }

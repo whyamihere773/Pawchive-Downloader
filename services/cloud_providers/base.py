@@ -112,9 +112,30 @@ def should_skip_cloud_file(
 
 
 class CloudProvider(ABC):
-    """Plug-and-play contract for an external cloud host downloader."""
+    """Plug-and-play contract for an external cloud host downloader.
+
+    Required: `name`, `can_handle`, `download`. Optional (used by the link extractor, Link Vault and
+    the quota waiter when present): `platform`, `display_name`, `url_patterns`, `probe`, `check_quota`.
+
+    `download` may raise `CloudQuotaExceeded` (services.cloud_providers.common.errors): the queue then
+    parks the link and resumes it when the quota resets.
+    """
 
     name: str = ""
+    platform: str = ""                 # id used by Link Vault / link extraction (defaults to `name`)
+    display_name: str = ""
+    url_patterns: Tuple[str, ...] = ()  # regexes that find this host's links in post text
+
+    def platform_id(self) -> str:
+        return self.platform or self.name
+
+    def probe(self, url: str) -> str:
+        """Link health for the Link Vault: 'alive', 'dead' or 'unknown'."""
+        return "unknown"
+
+    def check_quota(self, scope: str = "ip") -> Optional[float]:
+        """Seconds until the quota for `scope` resets: 0 = usable now, None = can't tell (just try)."""
+        return None
 
     @abstractmethod
     def can_handle(self, url: str) -> bool:
@@ -154,6 +175,17 @@ class CloudProviderRegistry:
 
     def all_providers(self) -> List[CloudProvider]:
         return list(self._providers)
+
+    def get(self, name: str) -> Optional[CloudProvider]:
+        key = str(name or "").lower()
+        for provider in self._providers:
+            if provider.name == key or provider.platform_id() == key:
+                return provider
+        return None
+
+    def platform_for(self, url: str) -> str:
+        provider = self.resolve(url)
+        return provider.platform_id() if provider is not None else ""
 
     def download_url(self, url: str, target_folder: str, **kwargs: Any) -> bool:
         provider = self.resolve(url)

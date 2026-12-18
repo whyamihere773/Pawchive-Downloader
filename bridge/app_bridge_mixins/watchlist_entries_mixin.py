@@ -468,7 +468,7 @@ class WatchlistEntriesMixin(AppBridgeSignalsMixin):
                 t.status = "cancelled"
         before = len(tasks)
         for bid in batch_ids:
-            self._queue_model.removeBatch(bid)       # also removes them from the downloader
+            self._queue_model.remove_batch_keep_active(bid)   # also from the downloader; running files finish
         after = len(self._queue_model.tasks) if self._queue_model.tasks else len(self.downloader.tasks)
         return max(0, before - after)
 

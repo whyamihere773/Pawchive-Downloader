@@ -200,7 +200,18 @@ class ConsoleReporter(ui.Reporter):
             print(f"      {pct}{detail}", flush=True)
 
 
+def _tolerant_console_output() -> None:
+    """A console or pipe on an old code page (cp1252…) can't print ✓ / ✗ / …: show a '?' there
+    instead of crashing the update halfway through."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def run_console(plan: Dict[str, Any], log: ui.UpdateLog) -> int:
+    _tolerant_console_output()
     proxy = plan.get("proxy_url") or us.resolve_proxy(plan.get("target_dir"), plan)
     if proxy:
         us.apply_proxy(proxy)

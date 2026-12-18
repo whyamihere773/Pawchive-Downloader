@@ -16,6 +16,9 @@ from bridge.app_bridge_mixins.recovery_retry_mixin import RecoveryRetryMixin
 from bridge.app_bridge_mixins.mid_download_mixin import MidDownloadMixin
 from bridge.app_bridge_mixins.downloader_events_mixin import DownloaderEventsMixin
 from bridge.app_bridge_mixins.queue_cloud_mixin import QueueCloudMixin
+from bridge.app_bridge_mixins.cloud_waiter_mixin import CloudWaiterMixin
+from bridge.app_bridge_mixins.cloud_selection_mixin import CloudSelectionMixin
+from bridge.app_bridge_mixins.cloud_preview_mixin import CloudPreviewMixin
 from bridge.app_bridge_mixins.watchlist_sync_mixin import WatchlistSyncMixin
 from bridge.app_bridge_mixins.watchlist_rebuild_mixin import WatchlistRebuildMixin
 from bridge.app_bridge_mixins.watchlist_layout_mixin import WatchlistLayoutMixin
@@ -45,6 +48,9 @@ __all__ = [
     "MidDownloadMixin",
     "DownloaderEventsMixin",
     "QueueCloudMixin",
+    "CloudWaiterMixin",
+    "CloudSelectionMixin",
+    "CloudPreviewMixin",
     "WatchlistSyncMixin",
     "WatchlistRebuildMixin",
     "WatchlistLayoutMixin",

@@ -91,6 +91,21 @@ class HangDetector:
         # The innermost frames say what's blocking; the outer ones are always main() / exec()
         return "".join(lines[-14:])
 
+    def _other_threads(self) -> str:
+        """The other threads' innermost frames: a window waiting for Python's lock (GIL) is held up by one
+        of these, e.g. a worker doing heavy pure-Python work."""
+        names = {t.ident: t.name for t in threading.enumerate()}
+        out = []
+        for ident, frame in sys._current_frames().items():
+            if ident in (self._window_thread, threading.get_ident()):
+                continue
+            lines = traceback.format_stack(frame)[-4:]
+            top = lines[-1] if lines else ""
+            if any(idle in top for idle in ("in wait", "in _wait_for_tstate_lock", "in select", "in accept", "in sleep")):
+                continue                      # parked threads can't be holding things up
+            out.append(f"  [{names.get(ident, ident)}]\n" + "".join(lines))
+        return "\n".join(out[:8])
+
     def _watch(self) -> None:
         threshold = self.threshold_ms / 1000.0
         while not self._stop.wait(0.02):
@@ -105,8 +120,10 @@ class HangDetector:
                 if not reported_long and time.perf_counter() - started > self.LONG_S:
                     # A freeze that may never end is logged while it's happening
                     reported_long = True
+                    others = self._other_threads()
                     logger.warning(f"⏳ The window hasn't responded for {self.LONG_S:.0f} s; it's busy with:",
-                                   category="system", details=self._stack() or stack)
+                                   category="system", details=(self._stack() or stack)
+                                   + ("\nOther busy threads:\n" + others if others else ""))
             ms = (time.perf_counter() - started) * 1000.0 - self.TICK_MS
             if self._stop.is_set() or ms < self.threshold_ms:
                 continue

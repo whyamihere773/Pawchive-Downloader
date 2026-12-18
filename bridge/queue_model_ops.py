@@ -19,14 +19,24 @@ class QueueModelOpsMixin:
 
     @Slot(str)
     def removeBatch(self, batch_id: str):
-        if not batch_id:
-            return
+        """The Remove button: the batch goes, and files of it still downloading are stopped (#61)."""
+        if batch_id and self._remove_batch_rows(batch_id, keep_active=False):
+            self.batchRemoveRequested.emit(batch_id)
+
+    def remove_batch_keep_active(self, batch_id: str):
+        """Takes a batch out but lets its files that are downloading right now finish (Re-download)."""
+        if batch_id and self._remove_batch_rows(batch_id, keep_active=True):
+            self.batchRemoveKeepActiveRequested.emit(batch_id)
+
+    def _remove_batch_rows(self, batch_id: str, keep_active: bool) -> bool:
         self._paused_batch_ids.discard(batch_id)
         if self._groups_model:
             self._groups_model.resume_batch(batch_id)
         self.beginResetModel()
         self._counts_timer.stop()
-        self._tasks = [t for t in self._tasks if (getattr(t, "batch_id", "") or f"{t.service}_{t.creator_name}_{t.post_id}".strip("_")) != batch_id or t.status == "downloading"]
+        # Files still downloading go too, unless asked to finish: the downloader stops them (#61)
+        self._tasks = [t for t in self._tasks if (getattr(t, "batch_id", "") or f"{t.service}_{t.creator_name}_{t.post_id}".strip("_")) != batch_id
+                       or (keep_active and t.status == "downloading")]
         self._signatures_dirty = True
         self._task_index_dirty = True
         self._recalculate_counts()
@@ -42,7 +52,7 @@ class QueueModelOpsMixin:
         if self._groups_model:
             self._groups_model.remove_batch(batch_id)
             self.groupsChanged.emit()
-        self.batchRemoveRequested.emit(batch_id)
+        return True
 
     def replace_batches(self, batch_ids: Set[str], replacement_tasks: List[DownloadTask]) -> None:
         """Atomically replaces all tasks belonging to `batch_ids` on the GUI thread."""

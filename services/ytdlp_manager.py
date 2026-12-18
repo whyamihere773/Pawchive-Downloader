@@ -14,6 +14,8 @@ from typing import Optional, Callable, Tuple
 from core.logger import logger
 from core.bandwidth_limiter import bandwidth_limiter
 from core.path_utils import subprocess_env_kwargs
+from services.ytdlp_runner import (BATCH_PAUSED, CANCELLED, PAUSED, STALL_LIMIT_S, kill_tree,
+                                   run_once)
 
 # Browsers yt-dlp can read a sign-in from (Settings: "Use browser sign-in" for embedded videos)
 COOKIE_BROWSERS = ("firefox", "chrome", "edge", "brave", "opera", "vivaldi", "chromium", "safari")
@@ -245,12 +247,10 @@ class YtDlpManager:
     def cancel_all(self):
         """Instantly terminates all active yt-dlp child processes."""
         with self._proc_lock:
-            for proc in list(self._active_processes):
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
+            procs = list(self._active_processes)
             self._active_processes.clear()
+        for proc in procs:
+            kill_tree(proc)
 
     def download_media(
         self,
@@ -260,16 +260,20 @@ class YtDlpManager:
         cancel_event: Optional[threading.Event] = None,
         pause_event: Optional[threading.Event] = None,
         progress_callback: Optional[Callable[[int, int, str, str], None]] = None,
-        timeout: int = 600,
+        timeout: int = STALL_LIMIT_S,
         referer: str = "",
         cookie_header: str = "",
         user_agent: str = "",
+        should_cancel: Optional[Callable[[], bool]] = None,
+        should_pause: Optional[Callable[[], bool]] = None,
     ) -> Tuple[bool, str]:
         """
         Executes yt-dlp.exe on a media URL, writing output to target_folder with
         live progress reporting.
 
         progress_callback signature: (done_bytes, total_bytes, speed_str, eta_str)
+        timeout: seconds with no sign of progress before the run is stopped as stuck.
+        should_cancel / should_pause: this download alone was cancelled (or removed) / paused.
         Returns: (success: bool, error_msg_or_filename: str)
         """
         if cancel_event and cancel_event.is_set():
@@ -283,7 +287,8 @@ class YtDlpManager:
         browser = self.cookies_browser
         if not cookie_header and browser and self._cookies_failed != browser:
             ok, msg, raw = self._download_media(url, target_folder, custom_filename, cancel_event, pause_event,
-                                                progress_callback, timeout, referer, browser, cookie_header, user_agent)
+                                                progress_callback, timeout, referer, browser, cookie_header, user_agent,
+                                                should_cancel=should_cancel, should_pause=should_pause)
             if ok or not is_cookie_error(raw):
                 return ok, msg
             # Not the video's fault: download without the sign-in (and stop trying it this session)
@@ -292,14 +297,17 @@ class YtDlpManager:
                            f"them without it. Firefox works best; Chrome, Edge and Brave have to be closed, and "
                            f"their newest versions can't be read at all.", category="ytdlp")
         ok, msg, _raw = self._download_media(url, target_folder, custom_filename, cancel_event, pause_event,
-                                             progress_callback, timeout, referer, "", cookie_header, user_agent)
+                                             progress_callback, timeout, referer, "", cookie_header, user_agent,
+                                             should_cancel=should_cancel, should_pause=should_pause)
         return ok, msg
 
     def _download_media(self, url, target_folder, custom_filename, cancel_event, pause_event, progress_callback,
-                        timeout, referer, browser, cookie_header="", user_agent="") -> Tuple[bool, str, str]:
+                        timeout, referer, browser, cookie_header="", user_agent="",
+                        should_cancel=None, should_pause=None) -> Tuple[bool, str, str]:
         """One yt-dlp run: (success, message, yt-dlp's whole error text)."""
         os.makedirs(target_folder, exist_ok=True)
 
+        name_stem = ""
         if custom_filename:
             name_stem = os.path.splitext(custom_filename)[0]
             out_template = os.path.join(target_folder, f"{name_stem}.%(ext)s")
@@ -312,6 +320,8 @@ class YtDlpManager:
             "--no-playlist",
             "--no-warnings",
             "--newline",
+            # A connection that goes quiet fails (and is retried by yt-dlp) instead of waiting forever
+            "--socket-timeout", "30",
             "-o", out_template,
             "--progress-template", "download:PROGRESS:%(progress.downloaded_bytes)s/%(progress.total_bytes_estimate|progress.total_bytes)s:%(progress.speed)s:%(progress.eta)s",
         ]
@@ -331,104 +341,45 @@ class YtDlpManager:
             cmd += ["--cookies-from-browser", browser]
         cmd.append(url)
 
-        creationflags = 0
-        if sys.platform == "win32":
-            creationflags = subprocess.CREATE_NO_WINDOW
+        def cancelled() -> bool:
+            return bool((cancel_event and cancel_event.is_set()) or (should_cancel and should_cancel()))
 
-        proc = None
-        try:
-            proc = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                creationflags=creationflags,
-                **subprocess_env_kwargs(),
-            )
+        prev = [0]
+
+        def on_progress(done_b, total_b, speed_str, eta_str):
+            if done_b > prev[0]:
+                from core.statistics_manager import statistics_manager
+                statistics_manager.record_download(done_b - prev[0], category="media")
+                prev[0] = done_b
+            if progress_callback:
+                progress_callback(done_b, total_b, speed_str, eta_str)
+
+        def track(proc, active):
             with self._proc_lock:
-                self._active_processes.add(proc)
+                (self._active_processes.add if active else self._active_processes.discard)(proc)
 
-            # Read stdout line by line for live progress
-            prev_ytdlp_bytes = 0
-            while proc.poll() is None:
-                if cancel_event and cancel_event.is_set():
-                    try:
-                        proc.kill()
-                    except Exception:
-                        pass
-                    return False, "Cancelled", ""
-
-                while pause_event and pause_event.is_set():
-                    time.sleep(0.3)
-                    if cancel_event and cancel_event.is_set():
-                        try:
-                            proc.kill()
-                        except Exception:
-                            pass
-                        return False, "Cancelled", ""
-
-                line = proc.stdout.readline()
-                if line:
-                    line_str = line.strip()
-                    if line_str.startswith("PROGRESS:"):
-                        try:
-                            # PROGRESS:downloaded/total:speed:eta
-                            parts = line_str[9:].split(":")
-                            if len(parts) >= 3:
-                                bytes_part = parts[0].split("/")
-                                done_b = int(float(bytes_part[0])) if bytes_part[0] and bytes_part[0] != "NA" else 0
-                                if done_b > prev_ytdlp_bytes:
-                                    from core.statistics_manager import statistics_manager
-                                    statistics_manager.record_download(done_b - prev_ytdlp_bytes, category="media")
-                                    prev_ytdlp_bytes = done_b
-                                total_b = int(float(bytes_part[1])) if len(bytes_part) > 1 and bytes_part[1] and bytes_part[1] != "NA" else 0
-                                
-                                speed_val = float(parts[1]) if parts[1] and parts[1] != "NA" else 0.0
-                                if speed_val > 1024 * 1024:
-                                    speed_str = f"{speed_val / (1024*1024):.2f} MB/s"
-                                elif speed_val > 1024:
-                                    speed_str = f"{speed_val / 1024:.1f} KB/s"
-                                else:
-                                    speed_str = f"{int(speed_val)} B/s"
-
-                                eta_val = int(float(parts[2])) if parts[2] and parts[2] != "NA" else 0
-                                eta_str = f"{eta_val//60}m {eta_val%60}s" if eta_val > 60 else f"{eta_val}s"
-
-                                if progress_callback:
-                                    progress_callback(done_b, total_b, speed_str, eta_str)
-                        except Exception:
-                            pass
-
-            if cancel_event and cancel_event.is_set():
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-                return False, "Cancelled", ""
-
-            stdout_rem, stderr_rem = proc.communicate(timeout=10)
-            if proc.returncode == 0:
-                return True, "Completed", ""
-            else:
-                full_err = (stderr_rem or stdout_rem or f"yt-dlp exited with code {proc.returncode}").strip()
-                err_msg = full_err
-                # Clean up error message for UI
-                if "ERROR:" in err_msg:
-                    err_msg = err_msg.split("ERROR:")[-1].strip()
-                return False, err_msg[:120], full_err
-
-        except Exception as e:
-            if proc:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-            if cancel_event and cancel_event.is_set():
-                return False, "Cancelled", ""
-            return False, str(e), str(e)
-        finally:
-            if proc is not None:
-                with self._proc_lock:
-                    self._active_processes.discard(proc)
+        while True:
+            # Paused (the whole queue): yt-dlp isn't running; it picks up its partial file once resumed
+            while pause_event and pause_event.is_set():
+                if cancelled():
+                    return False, CANCELLED, ""
+                if should_pause and should_pause():
+                    return False, BATCH_PAUSED, ""
+                time.sleep(0.3)
+            if cancelled():
+                return False, CANCELLED, ""
+            try:
+                ok, msg, raw = run_once(
+                    cmd, target_folder, name_stem, on_progress,
+                    is_cancelled=cancelled,
+                    is_batch_paused=lambda: bool(should_pause and should_pause()),
+                    is_paused=lambda: bool(pause_event and pause_event.is_set()),
+                    track=track,
+                    stall_limit=timeout or STALL_LIMIT_S,
+                )
+            except Exception as e:
+                if cancelled():
+                    return False, CANCELLED, ""
+                return False, str(e), str(e)
+            if msg != PAUSED:
+                return ok, msg, raw

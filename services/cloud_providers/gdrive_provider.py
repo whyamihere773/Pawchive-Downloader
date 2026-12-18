@@ -1,348 +1,223 @@
 """
-Google Drive Cloud Storage Provider
-Handles file/folder resolution, quota detection, and gdown-backed streaming downloads.
+Google Drive provider — public files, folders (every sub-folder, rebuilt on disk) and Google Docs.
+
+* No API key and no 50-file limit: folders are read from Drive's embeddable folder view.
+* Files resume after interruptions; the large-file "can't scan for viruses" page is confirmed.
+* Google's per-file download quota ("too many users have downloaded this file") parks only that
+  file: the rest of the folder keeps going and the link resumes later by itself.
+* Google Docs / Sheets / Slides / Drawings are saved as .docx / .xlsx / .pptx / .png.
+* A signed-in Google account (Settings → Accounts) is used for files shared only with that account.
 """
 
+from __future__ import annotations
+
 import os
-import re
-import sys
 from threading import Event
-from typing import Any, Callable, List, Optional, Union
-from urllib.parse import parse_qs, urlparse
+from typing import Any, Callable, Optional
 
-import requests
+from core.logger import logger
+from services.cloud_providers.base import CloudProvider, _safe_name
+from services.cloud_providers.common.errors import (
+    CANCELLED,
+    NOT_FOUND,
+    CloudError,
+)
+from services.cloud_providers.common.http import filename_from_disposition, stream_to_file
+from services.cloud_providers.common.link_runner import download_listed_link
+from services.cloud_providers.common.tree import CloudFile, CloudTree, FileJob
+from services.cloud_providers.gdrive_api import (
+    LABEL,
+    PROVIDER,
+    DriveLink,
+    NeedConfirm,
+    classify_drive_page,
+    doc_export_url,
+    drive_cookies,
+    file_download_url,
+    is_gdrive_url,
+    list_folder_tree,
+    new_drive_session,
+    pacer,
+    parse_gdrive_url,
+)
 
-from services.cloud_providers.base import _safe_name, CloudProvider, should_skip_cloud_file
-
-try:
-    import gdown
-    GDRIVE_AVAILABLE = True
-except ImportError:
+try:                                    # kept importable for older code; no longer used for downloads
+    import gdown  # noqa: F401
+except ImportError:                     # pragma: no cover
     gdown = None
-    GDRIVE_AVAILABLE = False
+GDRIVE_AVAILABLE = True
+_WORKERS = 3
 
 
 class _DevNull:
-    """A no-op file-like object used to silence gdown when sys.stdout is None."""
-    def write(self, *args, **kwargs): pass
-    def flush(self, *args, **kwargs): pass
-    def isatty(self): return False
+    """Kept for older imports."""
 
-
-class _suppress_gdown_output:
-    """Context manager that patches sys.stdout/stderr to /dev/null when they
-    are None (e.g. PyInstaller --windowed builds).  gdown internally uses
-    tqdm which writes to sys.stdout; if that is None the whole download
-    crashes with AttributeError: 'NoneType' object has no attribute 'write'.
-    """
-    def __enter__(self):
-        import sys
-        self._old_stdout = sys.stdout
-        self._old_stderr = sys.stderr
-        if sys.stdout is None:
-            sys.stdout = _DevNull()
-        if sys.stderr is None:
-            sys.stderr = _DevNull()
-        return self
-
-    def __exit__(self, *_):
-        import sys
-        sys.stdout = self._old_stdout
-        sys.stderr = self._old_stderr
-
-
-def _gdrive_resolve_filename(file_id: str, fallback: str = "gdrive_file") -> str:
-    """Try to resolve a Google Drive file's real name via a HEAD/GET request
-    without downloading the full file body.  Falls back to *fallback* on any
-    error so the download still proceeds.
-    """
-    try:
-        r = requests.get(
-            f"https://drive.google.com/uc?export=download&id={file_id}",
-            allow_redirects=True,
-            stream=True,
-            timeout=10,
-        )
-        r.close()
-        cd = r.headers.get("Content-Disposition", "")
-        m = re.search(r'filename\*?=(?:UTF-8\'\'\')?"?([^"\n;]+)', cd, re.IGNORECASE)
-        if m:
-            return m.group(1).strip().strip('"').strip("'")
-    except Exception:
+    def write(self, *args, **kwargs):
         pass
-    return fallback
 
+    def flush(self, *args, **kwargs):
+        pass
 
-def _is_quota_error_file(path: str) -> bool:
-    """Return True if the downloaded file is actually an HTML quota-error page."""
-    try:
-        if os.path.getsize(path) > 65536:
-            return False
-        with open(path, "rb") as f:
-            head = f.read(2048)
-        return (
-            b"<title>Google Drive - Quota exceeded</title>" in head
-            or b"uc-error-subcaption" in head
-            or b"Too many users have viewed" in head
-        )
-    except Exception:
+    def isatty(self):
         return False
 
 
-# ---------------------------------------------------------------------------
-# Public Google Drive downloader
-# ---------------------------------------------------------------------------
+class _suppress_gdown_output:
+    """Kept for older imports (gdown is no longer used)."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
+def _is_quota_error_file(path: str) -> bool:
+    """True when a saved file is actually Google's HTML quota page (older downloads)."""
+    try:
+        if os.path.getsize(path) > 200_000:
+            return False
+        with open(path, "rb") as fh:
+            head = fh.read(8192)
+        return b"<html" in head.lower() and (b"Quota exceeded" in head or b"Too many users" in head)
+    except OSError:
+        return False
+
+
+def _gdrive_resolve_filename(file_id: str, fallback: str = "gdrive_file") -> str:
+    """Kept for older imports: the file name Google reports, without downloading the body."""
+    try:
+        sess = new_drive_session()
+        with sess.get(file_download_url(file_id), stream=True, timeout=(15, 30)) as r:
+            return filename_from_disposition(r.headers.get("Content-Disposition")) or fallback
+    except Exception:
+        return fallback
+
+
+def _single_tree(link: DriveLink) -> CloudTree:
+    url = doc_export_url(link.doc_kind, link.id) if link.kind == "doc" else file_download_url(link.id, link.resource_key)
+    f = CloudFile(id=link.id, name=f"gdrive_{link.id}", url=url, meta={"name_from_response": True})
+    return CloudTree(root_id=link.id, root_name=f.name, is_file=True, files=[f])
+
 
 def download_gdrive_link(
     url: str,
     target_folder: str,
     log_func: Callable[[str], None] = print,
-    progress_callback: Optional[Callable[[str, int, int, int, int], None]] = None,
+    progress_callback: Optional[Callable[..., None]] = None,
     cancel_event: Optional[Event] = None,
     pause_event: Optional[Event] = None,
-    skip_words: Optional[Union[str, List[str]]] = None,
-    options: Optional[Any] = None
+    skip_words: Any = None,
+    options: Any = None,
+    max_workers: int = _WORKERS,
+    cookie_header: Optional[str] = None,
 ) -> bool:
-    _facade = sys.modules.get('services.cloud_downloader')
-    _gd_ok = getattr(_facade, 'GDRIVE_AVAILABLE', GDRIVE_AVAILABLE) if _facade else GDRIVE_AVAILABLE
-    _gdown = getattr(_facade, 'gdown', gdown) if _facade else gdown
-    _req = getattr(_facade, 'requests', requests) if _facade else requests
-    if not _gd_ok:
-        log_func("❌ Google Drive download failed: 'gdown' is not installed.")
+    """Download a Google Drive file, folder (recursively) or Google Doc. True when everything is
+    on disk; raises CloudQuotaExceeded when files wait for Google's download quota."""
+    link = parse_gdrive_url(url)
+    if link is None:
+        log_func(f"   [{LABEL}] ❌ Not a Google Drive file, folder or document link: {url}")
         return False
+    sess = new_drive_session(cookie_header)
+    signed_in = bool(drive_cookies() if cookie_header is None else cookie_header)
+    log_func(f"   [{LABEL}] Reading {link.kind} '{link.id}'{' (signed in)' if signed_in else ''}…")
 
-    os.makedirs(target_folder, exist_ok=True)
-    log_func(f"   [Google Drive] Initializing download for: {url}")
-
-    parsed = urlparse(url)
-    qs = parse_qs(parsed.query)
-
-    # ------------------------------------------------------------------
-    # Detect whether this is a folder or a single file, and extract ID
-    # ------------------------------------------------------------------
-    folder_m = re.search(r'/folders/([a-zA-Z0-9_-]+)', parsed.path)
-    if folder_m:
-        kind, item_id = 'folder', folder_m.group(1)
-    elif 'folderview' in parsed.path or 'folders' in parsed.query:
-        kind, item_id = 'folder', qs.get('id', [None])[0]
-    elif m := re.search(r'/file/(?:u/\d+/)?d/([a-zA-Z0-9_-]+)', parsed.path):
-        kind, item_id = 'file', m.group(1)
-    elif m := re.search(r'/(?:document|presentation|spreadsheets)/d/([a-zA-Z0-9_-]+)', parsed.path):
-        kind, item_id = 'file', m.group(1)
-    elif 'id' in qs:
-        item_id = qs['id'][0]
-        if 'open' in parsed.path:
+    def _list() -> CloudTree:
+        if link.kind == "folder":
+            return list_folder_tree(sess, link, cancel_event)
+        if link.kind == "ambiguous":
             try:
-                r = _req.get(
-                    f"https://drive.google.com/open?id={item_id}",
-                    allow_redirects=False, timeout=8
-                )
-                loc = r.headers.get("Location", "")
-                kind = "folder" if ("/folders/" in loc or "folderview" in loc) else "file"
-            except Exception:
-                kind = "file"
-        else:
-            kind = "file"
-    else:
-        kind, item_id = 'unknown', None
+                return list_folder_tree(sess, DriveLink("folder", link.id, link.resource_key), cancel_event)
+            except CloudError as e:
+                if e.kind not in (NOT_FOUND,):
+                    raise
+        return _single_tree(link)
 
-    # ------------------------------------------------------------------
-    # Folder download
-    # ------------------------------------------------------------------
-    if kind == 'folder' and item_id:
-        log_func(f"   [Google Drive] 📁 Detected folder ID: {item_id}. Downloading folder...")
-        try:
-            with _suppress_gdown_output():
-                res_list = _gdown.download_folder(
-                    id=item_id,
-                    output=target_folder,
-                    quiet=True,
-                )
-            if res_list:
-                # Filter out any quota-error HTML pages or files matching skip filters
-                good = []
-                skipped_by_filter = 0
-                for p in res_list:
-                    if isinstance(p, str) and os.path.isfile(p):
-                        if _is_quota_error_file(p):
-                            os.remove(p)
-                            log_func("   [Google Drive] ⚠️ Quota exceeded for one file in folder.")
-                        else:
-                            rel_p = os.path.relpath(p, target_folder)
-                            fsize = os.path.getsize(p) if os.path.exists(p) else 0
-                            skip, reason = should_skip_cloud_file(rel_p, skip_words=skip_words, file_size=fsize, options=options)
-                            if skip:
-                                skipped_by_filter += 1
-                                try:
-                                    os.remove(p)
-                                except OSError:
-                                    pass
-                                log_func(f"   [Google Drive] ⏭️ Skipped '{rel_p}': {reason}")
-                            else:
-                                good.append(p)
-                log_func(
-                    f"   [Google Drive] ✅ Folder download finished: "
-                    f"{len(good)} file(s) saved to {target_folder}"
-                )
-                return len(good) > 0 or skipped_by_filter > 0
-            else:
-                log_func("   [Google Drive] ⚠️ Folder appears empty or has restricted permissions.")
-                return False
-        except Exception as e:
-            err_str = str(e)
-            if "Too many users" in err_str or "Quota" in err_str:
-                log_func(
-                    "   [Google Drive] ⚠️ Bandwidth Quota Exceeded on folder. "
-                    "Please try again later."
-                )
-            elif "Cancelled" in err_str:
-                log_func("   [Google Drive] ℹ️ Download cancelled.")
-            else:
-                log_func(f"   [Google Drive] ❌ Folder download error: {e}")
-            return False
+    def _worker(job: FileJob, on_progress) -> str:
+        f = job.file
+        target = os.path.dirname(job.dest)
 
-    # ------------------------------------------------------------------
-    # Single file download
-    # ------------------------------------------------------------------
+        def _dest(resp) -> str:
+            raw = filename_from_disposition(resp.headers.get("Content-Disposition")) or f.name
+            path = os.path.join(target, _safe_name(raw, f.name))
+            size = int(resp.headers.get("Content-Length") or 0)
+            if os.path.isfile(path) and size and os.path.getsize(path) == size and resp.status_code == 200:
+                log_func(f"   [{LABEL}] '{os.path.basename(path)}' is already downloaded.")
+                return ""
+            f.name = os.path.basename(path)
+            return path
+
+        def _classify(r) -> None:
+            if r.status_code in (403, 404) and "text/html" in (r.headers.get("Content-Type") or "").lower():
+                raise classify_drive_page(r.raw.read(65536, decode_content=True).decode("utf-8", "replace"), f.id)
+
+        def _classify_html(text: str, r) -> None:
+            raise classify_drive_page(text, f.id)
+
+        src = f.url
+        for _ in range(3):
+            try:
+                return stream_to_file(sess, src, _dest if f.meta.get("name_from_response") else job.dest, label=LABEL,
+                                      pacer=pacer, classify=_classify, classify_html=_classify_html,
+                                      cancel_event=cancel_event, pause_event=pause_event, on_progress=on_progress,
+                                      mtime=f.mtime)
+            except NeedConfirm as nc:
+                logger.debug(f"[Google Drive] confirming large-file download of {f.id}", category="cloud")
+                src = nc.url
+        raise CloudError("Google Drive kept asking to confirm the download")
+
+    return download_listed_link(
+        provider=PROVIDER, label=LABEL, url=url, target_folder=target_folder, list_tree=_list, worker=_worker,
+        fallback_name=f"gdrive_{link.id}", log_func=log_func, progress_callback=progress_callback,
+        cancel_event=cancel_event, max_workers=min(max(1, int(max_workers or 1)), _WORKERS),
+        skip_words=skip_words, options=options, precheck_scope=f"file:{link.id}",
+        scope_of=lambda job: f"file:{job.file.id}",
+    )
+
+
+def probe_gdrive_link(url: str) -> str:
+    """Link health for the Link Vault: 'alive', 'dead' or 'unknown'."""
+    link = parse_gdrive_url(url)
+    if link is None:
+        return "unknown"
+    sess = new_drive_session()
     try:
-        # Use gdown's skip_download to resolve the real filename first.
-        # gdown 6.x returns a GoogleDriveFileToDownload object with .path
-        resolved_name = None
-        try:
-            with _suppress_gdown_output():
-                if item_id:
-                    meta = _gdown.download(id=item_id, output=target_folder + os.sep, quiet=True, skip_download=True)
-                else:
-                    meta = _gdown.download(url=url, output=target_folder + os.sep, quiet=True, skip_download=True)
-            # gdown 6.x returns GoogleDriveFileToDownload with .path
-            if meta and hasattr(meta, 'path'):
-                resolved_name = os.path.basename(meta.path)
-            elif isinstance(meta, str):
-                resolved_name = os.path.basename(meta)
-        except Exception:
-            pass  # Fall through to manual resolution
-
-        # Fallback: try manual HEAD request or use generic name
-        if not resolved_name:
-            if item_id:
-                resolved_name = _gdrive_resolve_filename(item_id, fallback=f"gdrive_{item_id}")
-            else:
-                resolved_name = os.path.basename(parsed.path) or "gdrive_file"
-
-        # Sanitise the resolved filename
-        resolved_name = _safe_name(resolved_name, f"gdrive_{item_id or 'file'}")
-
-        output_path = os.path.join(target_folder, resolved_name)
-
-        if skip_words or options:
-            skip, reason = should_skip_cloud_file(resolved_name, skip_words=skip_words, options=options)
-            if skip:
-                log_func(f"   [Google Drive] ⏭️ Skipping '{resolved_name}': {reason}")
-                return True
-
-        log_func(f"   [Google Drive] 🔽 Downloading as '{resolved_name}'...")
-
-        # Build progress wrapper if caller provided a callback
-        _progress_fn = None
-        if progress_callback:
-            def _progress_fn(current_bytes, total_bytes):
-                if cancel_event and cancel_event.is_set():
-                    raise InterruptedError("Cancelled by user")
-                progress_callback(resolved_name, current_bytes, total_bytes or 0, 1, 1)
-
-        with _suppress_gdown_output():
-            dl_kwargs = {
-                "output": output_path,
-                "quiet": True,
-                "resume": True,
-            }
-            if _progress_fn:
-                dl_kwargs["progress"] = _progress_fn
-            if item_id:
-                dl_kwargs["id"] = item_id
-            else:
-                dl_kwargs["url"] = url
-            result = _gdown.download(**dl_kwargs)
-
-        # gdown 6.x may return a GoogleDriveFileToDownload object or a str
-        if hasattr(result, 'path'):
-            result = result.path
-
-        # gdown returns None or False on failure
-        if result is None or result is False:
-            log_func(
-                "   [Google Drive] ❌ Download returned no file "
-                "(file may be restricted, deleted, or quota-limited)."
-            )
-            return False
-
-        # Make sure the returned path actually exists (gdown may rename it)
-        if not isinstance(result, str) or not os.path.isfile(result):
-            log_func(f"   [Google Drive] ❌ Downloaded file not found at expected path: {result}")
-            return False
-
-        # Check for disguised quota-error HTML pages
-        if _is_quota_error_file(result):
-            os.remove(result)
-            log_func(
-                "   [Google Drive] ⚠️ Bandwidth Quota Exceeded: Google has temporarily "
-                "locked public downloads for this file ('Too many users have viewed or "
-                "downloaded this file recently'). Google imposes a 24-hour cooldown on "
-                "heavily accessed files. Please try again later or open in a browser "
-                "while logged in."
-            )
-            return False
-
-        log_func(f"   [Google Drive] ✅ Download complete to: {result}")
-        return True
-
-    except Exception as e:
-        err_str = str(e)
-        if "Too many users have viewed or downloaded this file recently" in err_str or "Quota exceeded" in err_str:
-            log_func(
-                "   [Google Drive] ⚠️ Bandwidth Quota Exceeded: Google has temporarily "
-                "locked public downloads for this file ('Too many users have viewed or "
-                "downloaded this file recently'). Google imposes a 24-hour cooldown on "
-                "heavily accessed files. Please try again later or open in a browser "
-                "while logged in."
-            )
-        elif "Cancelled by user" in err_str or "InterruptedError" in err_str:
-            log_func("   [Google Drive] ℹ️ Download cancelled.")
-        elif "Cannot retrieve the public link" in err_str or "Access denied" in err_str or "Permission" in err_str:
-            log_func("   [Google Drive] ⚠️ Access Denied: File may be private or requires Google account permissions.")
-        else:
-            log_func(f"   [Google Drive] ❌ Download error: {e}")
-        return False
+        if link.kind in ("folder", "ambiguous"):
+            from services.cloud_providers.gdrive_api import _fetch_folder_page
+            try:
+                _fetch_folder_page(sess, link.id, link.resource_key, None)
+                return "alive"
+            except CloudError as e:
+                if link.kind == "folder":
+                    return "dead" if e.kind == NOT_FOUND else "unknown"
+        page = f"https://drive.google.com/file/d/{link.id}/view" if link.kind != "doc" else doc_export_url(link.doc_kind, link.id)
+        with sess.get(page, stream=True, timeout=(15, 30)) as r:
+            if r.status_code == 404:
+                return "dead"
+            return "alive" if r.status_code < 400 else "unknown"
+    except CloudError as e:
+        return "unknown" if e.kind != CANCELLED else "unknown"
+    except Exception:
+        return "unknown"
 
 
 class GDriveCloudProvider(CloudProvider):
-    """Plug-and-play provider for Google Drive file and folder links."""
+    """Plug-and-play provider for Google Drive links."""
 
-    name = "gdrive"
+    name = PROVIDER
+    platform = "gdrive"
+    display_name = "Google Drive"
 
     def can_handle(self, url: str) -> bool:
-        low = (url or "").lower()
-        return "drive.google.com" in low or "docs.google.com" in low
+        return is_gdrive_url(url) and parse_gdrive_url(url) is not None
 
-    def download(
-        self,
-        url: str,
-        target_folder: str,
-        log_func: Callable[[str], None] = print,
-        progress_callback: Optional[Callable[..., None]] = None,
-        cancel_event: Optional[Event] = None,
-        pause_event: Optional[Event] = None,
-        **kwargs: Any,
-    ) -> bool:
-        return bool(
-            download_gdrive_link(
-                url,
-                target_folder,
-                log_func=log_func,
-                progress_callback=progress_callback,
-                cancel_event=cancel_event,
-                pause_event=pause_event,
-                skip_words=kwargs.get("skip_words"),
-                options=kwargs.get("options"),
-            )
-        )
+    def download(self, url: str, target_folder: str, log_func: Callable[[str], None] = print,
+                 progress_callback: Optional[Callable[..., None]] = None, cancel_event: Optional[Event] = None,
+                 pause_event: Optional[Event] = None, **kwargs: Any) -> bool:
+        return bool(download_gdrive_link(
+            url, target_folder, log_func=log_func, progress_callback=progress_callback, cancel_event=cancel_event,
+            pause_event=pause_event, skip_words=kwargs.get("skip_words"), options=kwargs.get("options"),
+            max_workers=kwargs.get("max_workers", _WORKERS)))
+
+    def probe(self, url: str) -> str:
+        return probe_gdrive_link(url)

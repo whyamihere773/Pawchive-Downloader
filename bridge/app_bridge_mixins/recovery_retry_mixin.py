@@ -223,6 +223,9 @@ class RecoveryRetryMixin(AppBridgeSignalsMixin):
         if getattr(self, "_closing_handled", False):
             return
         self._closing_handled = True
+        stop_waiter = getattr(self, "_stop_cloud_waiter", None)
+        if callable(stop_waiter):
+            stop_waiter()
 
         # Settings or a cookie changed just before closing are still waiting for their delayed save
         try:

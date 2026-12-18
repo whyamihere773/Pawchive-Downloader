@@ -89,6 +89,9 @@ class DownloaderTransferProtocolsMixin:
             referer=ref_url,
             cookie_header=yt_cookie,
             user_agent=yt_ua,
+            # This file's own artist being cancelled, removed or paused stops yt-dlp too
+            should_cancel=lambda: self.is_batch_cancelled(task),
+            should_pause=lambda: self.is_batch_paused(task),
         )
         if not ok and is_not_a_video_error(msg):
             logger.info(f"⏭️ [yt-dlp] Skipping {task.url}: not a video link", category="ytdlp")
@@ -146,8 +149,10 @@ class DownloaderTransferProtocolsMixin:
         else:
             if self.is_batch_cancelled(task):
                 return False, "Cancelled"
-            if self.is_batch_paused(task) or task.status == "paused":
+            if self.is_batch_paused(task) or task.status == "paused" or msg == "Batch paused by user":
                 return False, "Batch paused by user"
+            if msg == "Cancelled":
+                return False, "Cancelled"
             msg = friendly_embed_error(msg, task.url)
             logger.warning(f"✖ [yt-dlp] {task.filename}: {msg}", category="ytdlp")
             return False, msg

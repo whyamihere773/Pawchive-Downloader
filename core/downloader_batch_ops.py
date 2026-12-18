@@ -86,6 +86,8 @@ class DownloaderBatchOpsMixin:
     def is_batch_cancelled(self, batch_id_or_task) -> bool:
         if self._cancel_event.is_set():
             return True
+        if getattr(batch_id_or_task, "removed", False):
+            return True
         if not self._cancelled_batches:
             return False
         bid = self._task_batch_id(batch_id_or_task)
@@ -343,18 +345,37 @@ class DownloaderBatchOpsMixin:
             self.start_download_queue(self.tasks, options, cookie_str)
         return len(failed)
 
-    def remove_batch(self, batch_id: str) -> int:
-        """Removes non-active tasks belonging to a batch from the queue."""
+    def remove_batch(self, batch_id: str, stop_running: bool = True) -> int:
+        """Removes a batch from the queue. Its files still downloading are stopped, not left running:
+        a stuck one used to keep its worker (and the queue behind it) busy, and then bring the
+        removed artist back when it finally finished (#61). With stop_running=False (Re-download)
+        those files stay and finish."""
         with self._paused_batches_lock:
             self._paused_batches.discard(batch_id)
             self._cancelled_batches.discard(batch_id)
         with self._mutation_lock:
             self._pending_rebuild_batches.discard(batch_id)
         initial_count = len(self.tasks)
-        self.tasks = [t for t in self.tasks if self._task_batch_id(t) != batch_id or t.status == "downloading"]
-        if not any(self._task_batch_id(t) == batch_id for t in self.tasks):
-            self.unregister_batch_context(batch_id)
-            self._clear_post_info_for_batches({batch_id}, self.tasks)
+        kept, running = [], 0
+        for t in self.tasks:
+            if self._task_batch_id(t) != batch_id or (not stop_running and t.status == "downloading"):
+                kept.append(t)
+                continue
+            t.removed = True
+            if t.status == "downloading":
+                running += 1
+            if t.status in ("pending", "downloading", "retrying", "paused"):
+                t.status = "cancelled"
+                t.error_msg = "Removed from the queue"
+                t.speed_bps = 0
+                t.speed_str = "0 KB/s"
+                t.eta_str = "--"
+        if running:
+            self._close_batch_responses({batch_id})
+            logger.info(f"Batch removed: {batch_id} (stopping {running} file(s) still downloading)", category="downloader")
+        self.tasks = kept
+        self.unregister_batch_context(batch_id)
+        self._clear_post_info_for_batches({batch_id}, self.tasks)
         return initial_count - len(self.tasks)
 
     def quiesce_batches(self, batch_ids: Set[str], mode: str = "pause", timeout: float = 15.0) -> Tuple[bool, str]:

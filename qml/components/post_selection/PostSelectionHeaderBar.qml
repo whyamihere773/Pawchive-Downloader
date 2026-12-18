@@ -164,6 +164,33 @@ ColumnLayout {
                     }
                 }
 
+                // Cloud link status: still reading (live), finished summary, or preview messages
+                Row {
+                    visible: headerRoot.modal.streamStatus.length > 0
+                    spacing: 5
+                    Layout.alignment: Qt.AlignVCenter
+                    Rectangle {
+                        width: 7; height: 7; radius: 3.5
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: headerRoot.modal.streaming
+                        color: "#38BDF8"
+                        SequentialAnimation on opacity {
+                            running: headerRoot.modal.streaming
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 0.25; duration: 650; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1.0; duration: 650; easing.type: Easing.InOutSine }
+                        }
+                    }
+                    Text {
+                        text: headerRoot.modal.streamStatus
+                        font.family: "Segoe UI, sans-serif"
+                        font.pixelSize: 10
+                        color: headerRoot.modal.streamStatus.indexOf("⚠️") === 0 ? "#FCA5A5" : "#94A3B8"
+                        elide: Text.ElideRight
+                        width: Math.min(implicitWidth, 380)
+                    }
+                }
+
                 // Files in Post Selection Pill (when inspecting)
                 Rectangle {
                     visible: headerRoot.modal.isInspecting

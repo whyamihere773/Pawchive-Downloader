@@ -407,7 +407,17 @@ class VaultPoolSchedulerMixin(AppBridgeSignalsMixin):
             self.saveSettings()
             self.cookieWatchdogChanged.emit()
         self.providersChanged.emit()
+        if ok and credVal.strip() and meta.get("validate_on_save"):
+            self.validateProviderSession(providerId)    # show the account (e.g. Gofile tier) right away
         return ok
+
+    @Slot(str, str, bool)
+    def setProviderOption(self, providerId: str, key: str, value: bool):
+        """Per-provider account option from the Accounts card (e.g. Gofile Premium folder ZIPs)."""
+        from core.auth_manager import auth_manager
+        logger.info(f"[Accounts] {providerId}: option '{key}' set to {bool(value)}.", category="auth")
+        auth_manager.set_provider_option(providerId, key, bool(value))
+        self.providersChanged.emit()
 
     @Slot(str, result=bool)
     def clearProviderCredential(self, providerId: str) -> bool:
@@ -441,6 +451,9 @@ class VaultPoolSchedulerMixin(AppBridgeSignalsMixin):
             c_str = res.get("cookie_string", "")
             if c_str:
                 auth_manager.set_credential(providerId, {"cookie": c_str})
+                from core.auth_manager import SUPPORTED_PROVIDERS
+                if SUPPORTED_PROVIDERS.get(providerId, {}).get("validate_on_save"):
+                    self.validateProviderSession(providerId)
                 if providerId == "kemono":
                     self.cookieString = c_str
                     self.saveSettings()

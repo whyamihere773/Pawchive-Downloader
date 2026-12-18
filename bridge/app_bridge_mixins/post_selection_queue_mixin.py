@@ -247,6 +247,8 @@ class PostSelectionQueueMixin(AppBridgeSignalsMixin):
         filters cached posts and builds download tasks for queueing or immediate start.
         If selectedFilesMap ({postId: [allowedPaths]}) is provided, only selected files are queued.
         """
+        if self._maybe_start_cloud_selection(selectedPostIds, autoStart, selectedFilesMap):
+            return                                   # cards listed from a cloud link
         if not self._selection_cached_posts or not self._selection_parsed:
             logger.warning("No cached selection posts available.", category="downloader")
             return

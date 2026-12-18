@@ -131,6 +131,9 @@ class PawchiveRateGovernor(PawchiveRatePersistenceMixin):
 
         self._last_save_ts: float = 0.0
         self._save_pending: bool = False
+        self._save_write_lock = threading.Lock()   # one profile write at a time, newest wins
+        self._save_seq: int = 0                    # payloads built so far
+        self._saved_seq: int = 0                   # newest payload on disk
 
         if self._persist_path:
             self._load_from_disk()

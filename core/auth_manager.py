@@ -196,6 +196,8 @@ try:
 except Exception:
     pass
 
+from core.auth_direct_providers import auth_hooks_for, extra_summary_fields  # noqa: E402
+
 
 class AuthManager:
     """
@@ -351,6 +353,9 @@ class AuthManager:
 
             curr = self._data["providers"].get(provider_id, {})
             creds = {k: v for k, v in creds.items() if k != "password"}
+            hooks = auth_hooks_for(provider_id)
+            if hooks is not None and hasattr(hooks, "normalize_credentials"):
+                creds = hooks.normalize_credentials(creds)
             curr.pop("password", None)
             # Normalize cookie if passed
             if "cookie" in creds:
@@ -397,6 +402,15 @@ class AuthManager:
                     pass
             threading.Thread(target=_bg_logout, args=(old_mega_sid,), daemon=True, name="MegaLogout").start()
         return saved
+
+    def get_provider_option(self, provider_id: str, key: str, default: Any = None) -> Any:
+        with self._lock:
+            return self._data.get("options", {}).get(provider_id, {}).get(key, default)
+
+    def set_provider_option(self, provider_id: str, key: str, value: Any) -> bool:
+        with self._lock:
+            self._data.setdefault("options", {}).setdefault(provider_id, {})[key] = value
+            return self.save()
 
     def is_logged_in(self, provider_id: str) -> bool:
         """Checks if a provider has active authentication."""
@@ -480,8 +494,8 @@ class AuthManager:
             except Exception:
                 pass
 
-        # MEGA.nz account display
-        if provider_id == "mega" and logged_in:
+        # Cloud storage account display (MEGA.nz, Gofile): tier next to the account
+        if meta.get("category") == "Cloud Storage" and logged_in:
             acct_tier = str(p_data.get("account_type") or "").strip()
             if username and acct_tier:
                 status_text = f"Connected as {username} ({acct_tier})"
@@ -525,6 +539,8 @@ class AuthManager:
             "updated_at": p_data.get("updated_at", 0),
             "is_disabled": is_disabled,
             "disabled_message": disabled_message(provider_id) if is_disabled else "",
+            **extra_summary_fields(meta, p_data, logged_in,
+                                   self._data.get("options", {}).get(provider_id, {})),
         }
 
     def get_all_providers_summary(self) -> List[Dict[str, Any]]:
@@ -550,6 +566,13 @@ class AuthManager:
         """
         username = (username or "").strip()
         password = (password or "").strip()
+
+        hooks = auth_hooks_for(provider_id)
+        if hooks is not None and hasattr(hooks, "login"):
+            try:
+                return hooks.login(self, username, password, mfa_code)
+            except Exception as e:
+                return False, f"Login failed: {e}", {}
 
         if not username or not password:
             return False, "Please enter both username and password.", {}
@@ -769,6 +792,13 @@ class AuthManager:
             return False, disabled_message(provider_id), {}
         if not self.is_logged_in(provider_id):
             return False, "Not connected. Please log in or import cookies first.", {}
+
+        hooks = auth_hooks_for(provider_id)
+        if hooks is not None and hasattr(hooks, "validate"):
+            try:
+                return hooks.validate(self)
+            except Exception as e:
+                return False, f"Validation failed: {e}", {}
 
         # 1. Kemono / Coomer
         if provider_id in ("kemono", "coomer"):
